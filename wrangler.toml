@@ -1,0 +1,36 @@
+name = "getmates"
+main = ".open-next/worker.js"
+compatibility_date = "2026-12-12"
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+workers_dev = true
+
+[assets]
+directory = ".open-next/assets"
+binding = "ASSETS"
+
+[[services]]
+binding = "WORKER_SELF_REFERENCE"
+service = "getmates"
+
+[[routes]]
+pattern = "getmates.xyz/*"
+zone_name = "getmates.xyz"
+
+[env.dev]
+name = "getmates-dev"
+workers_dev = true
+
+[env.dev.vars]
+NEXT_PUBLIC_SITE_URL = "https://dev.getmates.xyz"
+
+[[env.dev.routes]]
+pattern = "dev.getmates.xyz"
+custom_domain = true
+
+[env.dev.assets]
+directory = ".open-next/assets"
+binding = "ASSETS"
+
+[[env.dev.services]]
+binding = "WORKER_SELF_REFERENCE"
+service = "getmates-dev"
