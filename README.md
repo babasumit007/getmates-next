@@ -101,3 +101,4 @@ The ignored root `steps.sh` is for manual local runs only; it is intentionally n
 is not called by GitHub Actions. The tracked workflow contains the equivalent deployment commands.
 The Bash script expects the variables/secrets above in the shell environment and a running Docker
 daemon for local Supabase tests. On Windows, run it from Git Bash or WSL.
+
