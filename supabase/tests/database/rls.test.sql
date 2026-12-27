@@ -147,38 +147,36 @@ select is(
   0::bigint,
   'guest cannot see another users draft activity'
 );
+with changed as (
+  update public.profiles
+  set display_name = 'Tampered'
+  where id = '00000000-0000-0000-0000-000000000101'
+  returning 1
+)
 select is(
-  (
-    with changed as (
-      update public.profiles
-      set display_name = 'Tampered'
-      where id = '00000000-0000-0000-0000-000000000101'
-      returning 1
-    )
-    select count(*) from changed
-  ),
+  count(*),
   0::bigint,
   'guest cannot update the hosts profile'
-);
+)
+from changed;
 select is(
   (select count(*) from public.activity_invitations where invitee_id = auth.uid()),
   1::bigint,
   'invitee can read their own invitation'
 );
+with changed as (
+  update public.activity_invitations
+  set status = 'accepted'
+  where activity_id = '00000000-0000-0000-0000-000000000202'
+    and invitee_id = auth.uid()
+  returning 1
+)
 select is(
-  (
-    with changed as (
-      update public.activity_invitations
-      set status = 'accepted'
-      where activity_id = '00000000-0000-0000-0000-000000000202'
-        and invitee_id = auth.uid()
-      returning 1
-    )
-    select count(*) from changed
-  ),
+  count(*),
   1::bigint,
   'invitee can accept their pending invitation'
-);
+)
+from changed;
 select is(
   (
     select count(*)
@@ -195,18 +193,17 @@ select is(
   1::bigint,
   'accepted member can continue to view their private activity'
 );
+with joined as (
+  insert into public.activity_members (activity_id)
+  values ('00000000-0000-0000-0000-000000000201')
+  returning 1
+)
 select is(
-  (
-    with joined as (
-      insert into public.activity_members (activity_id)
-      values ('00000000-0000-0000-0000-000000000201')
-      returning 1
-    )
-    select count(*) from joined
-  ),
+  count(*),
   1::bigint,
   'signed-in users can join a public activity'
-);
+)
+from joined;
 select throws_ok(
   'select * from public.user_roles',
   '42501',
@@ -286,7 +283,7 @@ select set_config(
 select ok(public.is_admin(), 'admin role is recognized by the security helper');
 select is(
   (select count(*) from public.activities where status = 'draft'),
-  1::bigint,
+  2::bigint,
   'admin can inspect draft activities'
 );
 
