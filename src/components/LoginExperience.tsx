@@ -15,9 +15,9 @@ import {
   Mail,
   ShieldCheck,
   Sparkles,
-  Users,
 } from "lucide-react";
 import ActivityHeroSlideshow from "./ActivityHeroSlideshow";
+import BrandLogo from "./BrandLogo";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getPublicEnv } from "@/lib/env";
 import { authExperienceSchema } from "@/lib/validation";
@@ -125,15 +125,7 @@ export default function LoginExperience() {
   return (
     <div className="min-h-screen w-full bg-[#17152B] text-white flex flex-col relative overflow-x-hidden">
       <header className="sticky top-0 z-30 w-full bg-[#17152B]/95 backdrop-blur-md border-b border-white/10 px-4 sm:px-6 lg:px-10 py-2.5 sm:py-3 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl sm:rounded-2xl bg-gradient-to-tr from-[#7C3AED] to-[#FF5A5F] flex items-center justify-center shadow-lg">
-            <Users className="h-5 w-5 text-white" />
-          </div>
-          <span className="text-lg sm:text-xl font-black tracking-tight flex items-center gap-1.5">
-            GetMates
-            <span className="w-2 h-2 rounded-full bg-[#C7F464] animate-pulse" />
-          </span>
-        </div>
+        <BrandLogo pulse />
         <div className="flex items-center gap-2.5">
           <button
             type="button"

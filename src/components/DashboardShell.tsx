@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import LocaleSwitcher from "@/components/LocaleSwitcher";
+import BrandLogo from "@/components/BrandLogo";
 import SignOutButton from "@/app/dashboard/sign-out-button";
 
 const navigation = [
@@ -43,9 +44,8 @@ export default function DashboardShell({
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-[#f7f6fb] text-[#17152b]">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-[#ece9f4] bg-white p-5 lg:flex">
-        <Link href="/dashboard" className="mb-9 flex items-center gap-2.5 font-black tracking-tight">
-          <span className="grid size-9 place-items-center rounded-xl bg-[#7c3aed] text-white">G</span>
-          <span className="text-xl">GetMates</span>
+        <Link href="/dashboard" className="mb-9 flex items-center">
+          <BrandLogo />
         </Link>
         <nav aria-label="Main navigation" className="flex-1 space-y-1">
           {navigation.map(({ href, key, icon: Icon }) => {
@@ -75,9 +75,8 @@ export default function DashboardShell({
       </aside>
 
       <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-[#ece9f4] bg-white/95 px-4 backdrop-blur md:px-8 lg:ml-64">
-        <Link href="/dashboard" className="flex items-center gap-2 font-black lg:hidden">
-          <span className="grid size-8 place-items-center rounded-lg bg-[#7c3aed] text-white">G</span>
-          GetMates
+        <Link href="/dashboard" className="flex items-center lg:hidden">
+          <BrandLogo size="sm" />
         </Link>
         <div className="hidden text-sm font-semibold text-[#6b6880] lg:block">
           Good plans. Great people.
