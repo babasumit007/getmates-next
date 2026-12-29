@@ -3,12 +3,15 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { ButtonSpinner } from "@/components/AppLoader";
+import MemberAvatar from "@/components/MemberAvatar";
+import { getMemberDisplayName } from "@/lib/profile";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export type UserSearchCandidate = {
   id: string;
-  display_name: string;
+  display_name: string | null;
   username: string | null;
+  avatar_url: string | null;
 };
 
 export default function UserSearchSelector({
@@ -42,13 +45,13 @@ export default function UserSearchSelector({
           await Promise.all([
             supabase
               .from("profiles")
-              .select("id, display_name, username")
+              .select("id, display_name, username, avatar_url")
               .neq("id", excludeUserId)
               .ilike("display_name", pattern)
               .limit(10),
             supabase
               .from("profiles")
-              .select("id, display_name, username")
+              .select("id, display_name, username, avatar_url")
               .neq("id", excludeUserId)
               .ilike("username", pattern)
               .limit(10),
@@ -104,11 +107,18 @@ export default function UserSearchSelector({
         <ul className="divide-y divide-[#ece9f4] rounded-xl border border-[#ece9f4] bg-white">
           {visibleResults.map((candidate) => (
             <li key={candidate.id} className="flex items-center justify-between gap-3 p-3">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold">{candidate.display_name}</p>
-                {candidate.username && (
-                  <p className="truncate text-xs text-[#6b6880]">@{candidate.username}</p>
-                )}
+              <div className="flex min-w-0 items-center gap-2.5">
+                <MemberAvatar
+                  name={getMemberDisplayName(candidate)}
+                  avatarUrl={candidate.avatar_url}
+                  size="sm"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold">{getMemberDisplayName(candidate)}</p>
+                  {candidate.display_name?.trim() && candidate.username && (
+                    <p className="truncate text-xs text-[#6b6880]">@{candidate.username}</p>
+                  )}
+                </div>
               </div>
               {renderAction(candidate)}
             </li>

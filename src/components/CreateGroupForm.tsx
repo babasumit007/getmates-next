@@ -9,6 +9,8 @@ import { useTranslations } from "next-intl";
 import { groupSchema } from "@/lib/validation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { ButtonSpinner } from "@/components/AppLoader";
+import BlockingLoader from "@/components/BlockingLoader";
+import { useToast } from "@/components/ToastProvider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { z } from "zod";
@@ -22,6 +24,7 @@ const fieldClass = "block text-sm font-semibold text-[#302d43]";
 export default function CreateGroupForm() {
   const router = useRouter();
   const t = useTranslations("Groups");
+  const toast = useToast();
   const [submitError, setSubmitError] = useState("");
   const {
     register,
@@ -46,15 +49,20 @@ export default function CreateGroupForm() {
       if (error) throw error;
       if (!groupId) throw new Error("Group creation returned no identifier.");
 
+      toast.success("Group created!");
       router.push(`/groups/${groupId}`);
       router.refresh();
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "Could not create this group.");
+      const msg = error instanceof Error ? error.message : "Could not create this group.";
+      setSubmitError(msg);
+      toast.error(msg);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit(submit)} noValidate className="space-y-5">
+    <>
+      <BlockingLoader open={isSubmitting} label="Creating group..." />
+      <form onSubmit={handleSubmit(submit)} noValidate className="space-y-5">
       {submitError && (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {submitError}
@@ -90,7 +98,7 @@ export default function CreateGroupForm() {
         </CardContent>
       </Card>
       <div className="flex flex-wrap justify-end gap-3">
-        <Button type="button" variant="outline" onClick={() => router.push("/groups")}>
+        <Button type="button" variant="outline" disabled={isSubmitting} onClick={() => router.push("/groups")}>
           <ArrowLeft aria-hidden="true" className="size-4" />
           {t("cancel")}
         </Button>
@@ -104,6 +112,7 @@ export default function CreateGroupForm() {
         </Button>
       </div>
     </form>
+    </>
   );
 }
 

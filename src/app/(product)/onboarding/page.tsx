@@ -43,7 +43,7 @@ async function OnboardingContent() {
       </div>
       <OnboardingForm
         userId={user.id}
-        initialName={profile.display_name}
+        initialName={profile.display_name ?? ""}
         initialCity={profile.city ?? ""}
         initialPhotoUrl={profile.avatar_url}
       />

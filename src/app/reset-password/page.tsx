@@ -6,6 +6,9 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { ButtonSpinner } from "@/components/AppLoader";
+import BlockingLoader from "@/components/BlockingLoader";
+import { useToast } from "@/components/ToastProvider";
 import { Lock, ArrowRight } from "lucide-react";
 import { passwordResetSchema } from "@/lib/validation";
 
@@ -13,6 +16,7 @@ type Values = z.infer<typeof passwordResetSchema>;
 
 export default function ResetPasswordPage() {
   const router = useRouter();
+  const toast = useToast();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -36,9 +40,12 @@ export default function ResetPasswordPage() {
       if (updateError) throw updateError;
 
       setMessage("Password updated. You can now continue to your account.");
+      toast.success("Password updated successfully.");
       window.setTimeout(() => router.replace("/dashboard"), 1200);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Password reset failed.");
+      const msg = caught instanceof Error ? caught.message : "Password reset failed.";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -46,6 +53,7 @@ export default function ResetPasswordPage() {
 
   return (
     <main className="min-h-screen bg-[#17152B] flex items-center justify-center px-4">
+      <BlockingLoader open={loading} label="Updating password..." />
       <form
         onSubmit={handleSubmit(submit)}
         noValidate
@@ -80,8 +88,10 @@ export default function ResetPasswordPage() {
         {fieldErrors.confirmPassword && <p role="alert" className="text-xs text-red-600">{fieldErrors.confirmPassword.message}</p>}
         <button
           type="submit"
-          className="w-full py-3 rounded-xl bg-[#7C3AED] text-white font-bold flex justify-center gap-2"
+          disabled={loading}
+          className="w-full py-3 rounded-xl bg-[#7C3AED] text-white font-bold flex items-center justify-center gap-2 disabled:opacity-60"
         >
+          {loading && <ButtonSpinner />}
           {loading ? "Updating..." : "Reset Password"}
           {!loading && <ArrowRight className="h-4 w-4" />}
         </button>

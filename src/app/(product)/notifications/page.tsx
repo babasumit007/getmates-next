@@ -5,6 +5,7 @@ import AppLoader from "@/components/AppLoader";
 import { MarkAllNotificationsRead } from "@/components/NotificationActions";
 import NotificationRowCard from "@/components/NotificationRowCard";
 import { Card, CardContent } from "@/components/ui/card";
+import { getMemberDisplayName } from "@/lib/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { NotificationKind } from "@/types/database";
 
@@ -72,7 +73,7 @@ async function NotificationsContent() {
     { data: groups, error: groupsError },
   ] = await Promise.all([
     actorIds.length
-      ? supabase.from("profiles").select("id, display_name").in("id", actorIds)
+      ? supabase.from("profiles").select("id, display_name, username").in("id", actorIds)
       : Promise.resolve({ data: [], error: null }),
     activityIds.length
       ? supabase.from("activities").select("id, title").in("id", activityIds)
@@ -86,7 +87,9 @@ async function NotificationsContent() {
   if (activitiesError) throw activitiesError;
   if (groupsError) throw groupsError;
 
-  const names = new Map(profiles.map((profile) => [profile.id, profile.display_name]));
+  const names = new Map(
+    profiles.map((profile) => [profile.id, getMemberDisplayName(profile, "A GetMates member")]),
+  );
   const titles = new Map(activities.map((activity) => [activity.id, activity.title]));
   const groupNames = new Map(groups.map((group) => [group.id, group.name]));
   const hasUnread = notifications.some((item) => !item.read_at);

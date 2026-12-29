@@ -8,7 +8,9 @@ import { CalendarDays, MapPin } from "lucide-react";
 import { activityCategories, activitySchema } from "@/lib/validation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { ButtonSpinner } from "@/components/AppLoader";
+import BlockingLoader from "@/components/BlockingLoader";
 import DateTimeInput from "@/components/DateTimeInput";
+import { useToast } from "@/components/ToastProvider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { z } from "zod";
@@ -28,6 +30,7 @@ export default function CreateActivityForm({
   groups?: GroupOption[];
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [submitError, setSubmitError] = useState("");
   const [saving, setSaving] = useState(false);
   const {
@@ -86,23 +89,28 @@ export default function CreateActivityForm({
         .eq("id", created.id);
 
       if (publishError) {
-        setSubmitError(
-          `Your activity was saved as a draft but could not be published: ${publishError.message}`,
-        );
+        const msg = `Your activity was saved as a draft but could not be published: ${publishError.message}`;
+        setSubmitError(msg);
+        toast.error(msg);
         return;
       }
 
+      toast.success("Activity published!");
       router.push(`/activities/${created.id}`);
       router.refresh();
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "Could not create this activity.");
+      const msg = error instanceof Error ? error.message : "Could not create this activity.";
+      setSubmitError(msg);
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit(submit)} noValidate className="space-y-5">
+    <>
+      <BlockingLoader open={saving} label="Publishing activity..." />
+      <form onSubmit={handleSubmit(submit)} noValidate className="space-y-5">
       {submitError && (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {submitError}
@@ -225,7 +233,7 @@ export default function CreateActivityForm({
         </CardContent>
       </Card>
       <div className="flex flex-wrap justify-end gap-3">
-        <Button type="button" variant="outline" onClick={() => router.back()}>
+        <Button type="button" variant="outline" disabled={saving} onClick={() => router.back()}>
           Cancel
         </Button>
         <Button type="submit" disabled={saving} className="h-11 rounded-xl bg-[#7c3aed] px-5 text-white hover:bg-[#6d28d9]">
@@ -234,6 +242,7 @@ export default function CreateActivityForm({
         </Button>
       </div>
     </form>
+    </>
   );
 }
 

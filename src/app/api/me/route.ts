@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AuthorizationError, requireUser } from "@/lib/authorization";
+import { getMemberDisplayName } from "@/lib/profile";
 
 export async function GET() {
   let session: Awaited<ReturnType<typeof requireUser>>;
@@ -15,7 +16,7 @@ export async function GET() {
 
   const { data: profile, error: profileError } = await session.supabase
     .from("profiles")
-    .select("id, display_name, avatar_url, bio")
+    .select("id, display_name, username, avatar_url, bio")
     .eq("id", session.user.id)
     .single();
 
@@ -35,7 +36,8 @@ export async function GET() {
     isAdmin,
     profile: {
       id: profile.id,
-      name: profile.display_name,
+      name: getMemberDisplayName(profile, ""),
+      username: profile.username,
       photoUrl: profile.avatar_url,
       bio: profile.bio,
     },

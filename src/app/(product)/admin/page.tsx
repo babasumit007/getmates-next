@@ -4,6 +4,7 @@ import { ShieldAlert } from "lucide-react";
 import AdminReportRow from "@/components/AdminReportRow";
 import AppLoader from "@/components/AppLoader";
 import { Card, CardContent } from "@/components/ui/card";
+import { getMemberDisplayName } from "@/lib/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export default function AdminPage() {
@@ -36,9 +37,9 @@ async function AdminContent() {
 
   const reporterIds = [...new Set(reports.map((r) => r.reporter_id))];
   const { data: reporters } = reporterIds.length
-    ? await supabase.from("profiles").select("id, display_name").in("id", reporterIds)
+    ? await supabase.from("profiles").select("id, display_name, username").in("id", reporterIds)
     : { data: [] };
-  const reporterMap = new Map((reporters ?? []).map((p) => [p.id, p.display_name]));
+  const reporterMap = new Map((reporters ?? []).map((p) => [p.id, getMemberDisplayName(p)]));
 
   const pendingCount = reports.filter((r) => r.status === "pending").length;
 

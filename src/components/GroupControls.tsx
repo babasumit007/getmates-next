@@ -1,14 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Check, LogOut, Pencil, Search, Shield, Trash2, UserMinus, UserPlus, X } from "lucide-react";
 import { groupSchema, invitationSearchSchema } from "@/lib/validation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { getMemberDisplayName } from "@/lib/profile";
 import { ButtonSpinner } from "@/components/AppLoader";
+import BlockingLoader from "@/components/BlockingLoader";
+import ConfirmModal, { MODAL_VARIANT_STYLES, ModalShell } from "@/components/ConfirmModal";
+import MemberAvatar from "@/components/MemberAvatar";
+import { useToast } from "@/components/ToastProvider";
 import { Button } from "@/components/ui/button";
 import type { z } from "zod";
 
@@ -19,6 +23,7 @@ export type GroupMemberView = {
   userId: string;
   displayName: string;
   username: string | null;
+  avatarUrl?: string | null;
   role: "admin" | "member";
 };
 
@@ -26,6 +31,7 @@ export type PendingGroupRequestView = {
   id: string;
   requesterId: string;
   requesterName: string;
+  requesterAvatarUrl?: string | null;
 };
 
 export function GroupEditForm({
@@ -38,6 +44,7 @@ export function GroupEditForm({
   initialDescription: string;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState("");
   const {
@@ -59,9 +66,12 @@ export function GroupEditForm({
       });
       if (error) throw error;
       setEditing(false);
+      toast.success("Group updated.");
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Could not update group.");
+      const msg = caught instanceof Error ? caught.message : "Could not update group.";
+      setMessage(msg);
+      toast.error(msg);
     }
   }
 
@@ -81,37 +91,41 @@ export function GroupEditForm({
   }
 
   return (
-    <form onSubmit={handleSubmit(save)} noValidate className="mt-4 space-y-3 rounded-xl bg-[#f7f6fb] p-4">
-      {message && <p role="alert" className="text-xs text-red-600">{message}</p>}
-      <label className="block text-xs font-bold uppercase tracking-wide text-[#6b6880]">
-        Group name
-        <input
-          {...register("name")}
-          maxLength={100}
-          className="mt-1 h-10 w-full rounded-xl border border-[#e5e2ed] bg-white px-3 text-sm font-normal text-[#17152b] outline-none"
-        />
-        {errors.name && <span role="alert" className="mt-1 block text-xs text-red-600">{errors.name.message}</span>}
-      </label>
-      <label className="block text-xs font-bold uppercase tracking-wide text-[#6b6880]">
-        Description (max 50 words)
-        <textarea
-          {...register("description")}
-          rows={3}
-          className="mt-1 w-full rounded-xl border border-[#e5e2ed] bg-white px-3 py-2 text-sm font-normal text-[#17152b] outline-none"
-        />
-        {errors.description && (
-          <span role="alert" className="mt-1 block text-xs text-red-600">{errors.description.message}</span>
-        )}
-      </label>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={() => setEditing(false)}>
-          Cancel
-        </Button>
-        <Button type="submit" size="sm" disabled={isSubmitting} className="bg-[#7c3aed] text-white hover:bg-[#6d28d9]">
-          {isSubmitting ? "Saving..." : "Save changes"}
-        </Button>
-      </div>
-    </form>
+    <>
+      <BlockingLoader open={isSubmitting} label="Saving changes..." />
+      <form onSubmit={handleSubmit(save)} noValidate className="mt-4 space-y-3 rounded-xl bg-[#f7f6fb] p-4">
+        {message && <p role="alert" className="text-xs text-red-600">{message}</p>}
+        <label className="block text-xs font-bold uppercase tracking-wide text-[#6b6880]">
+          Group name
+          <input
+            {...register("name")}
+            maxLength={100}
+            className="mt-1 h-10 w-full rounded-xl border border-[#e5e2ed] bg-white px-3 text-sm font-normal text-[#17152b] outline-none"
+          />
+          {errors.name && <span role="alert" className="mt-1 block text-xs text-red-600">{errors.name.message}</span>}
+        </label>
+        <label className="block text-xs font-bold uppercase tracking-wide text-[#6b6880]">
+          Description (max 50 words)
+          <textarea
+            {...register("description")}
+            rows={3}
+            className="mt-1 w-full rounded-xl border border-[#e5e2ed] bg-white px-3 py-2 text-sm font-normal text-[#17152b] outline-none"
+          />
+          {errors.description && (
+            <span role="alert" className="mt-1 block text-xs text-red-600">{errors.description.message}</span>
+          )}
+        </label>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" size="sm" disabled={isSubmitting} onClick={() => setEditing(false)}>
+            Cancel
+          </Button>
+          <Button type="submit" size="sm" disabled={isSubmitting} className="bg-[#7c3aed] text-white hover:bg-[#6d28d9]">
+            {isSubmitting && <ButtonSpinner className="size-3.5" />}
+            {isSubmitting ? "Saving..." : "Save changes"}
+          </Button>
+        </div>
+      </form>
+    </>
   );
 }
 
@@ -129,6 +143,7 @@ export function GroupMembershipButton({
   otherMembers?: { userId: string; displayName: string }[];
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [requested, setRequested] = useState(hasPendingRequest);
   const [message, setMessage] = useState("");
@@ -137,15 +152,6 @@ export function GroupMembershipButton({
   const [newAdminId, setNewAdminId] = useState(otherMembers[0]?.userId ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const mustTransferOrDelete = isOnlyAdmin || forceAdminMode;
-
-  useEffect(() => {
-    if (!showLeaveModal) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) setShowLeaveModal(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [busy, showLeaveModal]);
 
   async function requestJoin() {
     setBusy(true);
@@ -157,9 +163,12 @@ export function GroupMembershipButton({
       if (error) throw error;
       setRequested(true);
       setMessage("Join request sent to group admins.");
+      toast.success("Join request sent to group admins.");
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Could not send request.");
+      const msg = caught instanceof Error ? caught.message : "Could not send request.";
+      setMessage(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -190,9 +199,12 @@ export function GroupMembershipButton({
         throw error;
       }
       setShowLeaveModal(false);
+      toast.success("You left the group.");
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Could not leave group.");
+      const msg = caught instanceof Error ? caught.message : "Could not leave group.";
+      setMessage(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -212,9 +224,12 @@ export function GroupMembershipButton({
       );
       if (error) throw error;
       setShowLeaveModal(false);
+      toast.success("Admin transferred. You left the group.");
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Could not transfer ownership.");
+      const msg = caught instanceof Error ? caught.message : "Could not transfer ownership.";
+      setMessage(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -229,158 +244,147 @@ export function GroupMembershipButton({
       });
       if (error) throw error;
       setShowLeaveModal(false);
+      toast.success("Group deleted.");
       router.replace("/groups");
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Could not delete group.");
+      const msg = caught instanceof Error ? caught.message : "Could not delete group.";
+      setMessage(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
   }
 
   if (isMember) {
-    const modal =
-      showLeaveModal && typeof document !== "undefined"
-        ? createPortal(
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label={mustTransferOrDelete ? "Before leaving this group" : "Leave this group"}
-              className="fixed inset-0 z-50 grid place-items-center bg-[#17152b]/60 p-4 backdrop-blur-xs"
-            >
-              <button
-                type="button"
-                aria-label="Close modal backdrop"
-                onClick={() => !busy && setShowLeaveModal(false)}
-                className="absolute inset-0 cursor-default"
-              />
-              <div className="relative w-full max-w-md space-y-4 rounded-2xl bg-white p-6 text-[#17152b] shadow-2xl">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-lg font-extrabold">
-                      {mustTransferOrDelete ? "Before you leave" : "Leave this group?"}
-                    </h2>
-                    <p className="mt-1 text-xs text-[#6b6880]">
-                      {mustTransferOrDelete
-                        ? otherMembers.length > 0
-                          ? "You’re the only admin of this group. Assign another member as admin before leaving."
-                          : "You’re the only member left in this group. Delete the group to leave."
-                        : "You’ll lose access to group proposals and member-only outings until you rejoin."}
-                    </p>
-                  </div>
-                  <button
+    const leaveVariant =
+      mustTransferOrDelete && otherMembers.length > 0 ? "warning" : "danger";
+    const modal = (
+      <ModalShell
+        open={showLeaveModal}
+        title={mustTransferOrDelete ? "Before you leave" : "Leave this group?"}
+        description={
+          mustTransferOrDelete
+            ? otherMembers.length > 0
+              ? "You’re the only admin of this group. Assign another member as admin before leaving."
+              : "You’re the only member left in this group. Delete the group to leave."
+            : "You’ll lose access to group proposals and member-only outings until you rejoin."
+        }
+        variant={leaveVariant}
+        icon={
+          mustTransferOrDelete ? (
+            otherMembers.length > 0 ? (
+              <Shield className="size-6 stroke-[2.2]" />
+            ) : (
+              <Trash2 className="size-6 stroke-[2.2]" />
+            )
+          ) : (
+            <LogOut className="size-6 stroke-[2.2]" />
+          )
+        }
+        busy={busy}
+        onClose={() => setShowLeaveModal(false)}
+      >
+        <div className="space-y-4">
+          {message && (
+            <p role="alert" className="rounded-2xl bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+              {message}
+            </p>
+          )}
+
+          {mustTransferOrDelete ? (
+            otherMembers.length > 0 ? (
+              <div className="space-y-3 rounded-2xl bg-[#f7f6fb] p-4">
+                <label className="block text-xs font-bold uppercase tracking-wide text-[#6b6880]">
+                  Assign new group admin
+                  <select
+                    value={newAdminId}
+                    onChange={(event) => setNewAdminId(event.target.value)}
+                    className="mt-1.5 h-11 w-full rounded-xl border border-[#e5e2ed] bg-white px-3 text-sm font-normal text-[#17152b] outline-none focus:border-[#a78bfa] focus:ring-2 focus:ring-[#7c3aed]/15"
+                  >
+                    {otherMembers.map((member) => (
+                      <option key={member.userId} value={member.userId}>
+                        {member.displayName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Button
+                  type="button"
+                  disabled={busy || !newAdminId}
+                  onClick={() => void transferAndLeave()}
+                  className={`h-11 w-full rounded-2xl text-sm font-bold ${MODAL_VARIANT_STYLES.default.button}`}
+                >
+                  {busy ? <ButtonSpinner /> : <Shield aria-hidden="true" className="size-4" />}
+                  {busy ? "Updating..." : "Assign admin & leave"}
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {!confirmDelete ? (
+                  <Button
                     type="button"
                     disabled={busy}
-                    onClick={() => setShowLeaveModal(false)}
-                    aria-label="Close modal"
-                    className="rounded-lg p-1 text-[#6b6880] hover:bg-[#f7f6fb]"
+                    onClick={() => setConfirmDelete(true)}
+                    className={`h-11 w-full rounded-2xl text-sm font-bold ${MODAL_VARIANT_STYLES.danger.button}`}
                   >
-                    <X className="size-4" />
-                  </button>
-                </div>
-
-                {message && (
-                  <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">
-                    {message}
-                  </p>
-                )}
-
-                {mustTransferOrDelete ? (
-                  otherMembers.length > 0 ? (
-                    <div className="space-y-2.5 rounded-xl bg-[#f7f6fb] p-4">
-                      <label className="block text-xs font-bold uppercase tracking-wide text-[#6b6880]">
-                        Assign new group admin
-                        <select
-                          value={newAdminId}
-                          onChange={(event) => setNewAdminId(event.target.value)}
-                          className="mt-1.5 h-10 w-full rounded-xl border border-[#e5e2ed] bg-white px-3 text-sm font-normal text-[#17152b] outline-none"
-                        >
-                          {otherMembers.map((member) => (
-                            <option key={member.userId} value={member.userId}>
-                              {member.displayName}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                    <Trash2 aria-hidden="true" className="size-4" />
+                    Delete this group
+                  </Button>
+                ) : (
+                  <div className="space-y-3 rounded-2xl border border-red-200 bg-red-50 p-4">
+                    <p className="text-center text-xs font-semibold leading-5 text-red-800">
+                      This permanently deletes the group, its members, invites, requests, and proposals.
+                    </p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <Button
                         type="button"
-                        disabled={busy || !newAdminId}
-                        onClick={() => void transferAndLeave()}
-                        className="h-10 w-full rounded-xl bg-[#7c3aed] text-white hover:bg-[#6d28d9]"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => setConfirmDelete(false)}
+                        className="order-2 h-10 w-full rounded-2xl border-red-200 bg-white text-sm font-bold text-[#302d43] sm:order-1"
                       >
-                        {busy ? <ButtonSpinner /> : <Shield aria-hidden="true" className="size-4" />}
-                        {busy ? "Updating..." : "Assign admin & leave"}
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void deleteGroup()}
+                        className={`order-1 h-10 w-full rounded-2xl text-sm font-bold sm:order-2 ${MODAL_VARIANT_STYLES.danger.button}`}
+                      >
+                        {busy && <ButtonSpinner className="size-3.5" />}
+                        Confirm delete
                       </Button>
                     </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {!confirmDelete ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() => setConfirmDelete(true)}
-                          className="h-10 w-full rounded-xl border-red-200 text-red-600 hover:bg-red-50"
-                        >
-                          <Trash2 aria-hidden="true" className="size-4" />
-                          Delete this group
-                        </Button>
-                      ) : (
-                        <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3">
-                          <p className="text-xs font-semibold text-red-800">
-                            This permanently deletes the group, its members, invites, requests, and proposals.
-                          </p>
-                          <div className="flex justify-end gap-2">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() => setConfirmDelete(false)}
-                            >
-                              Cancel
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="destructive"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() => void deleteGroup()}
-                            >
-                              {busy && <ButtonSpinner className="size-3.5" />}
-                              Confirm delete
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )
-                ) : (
-                  <div className="flex justify-end gap-2 pt-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => setShowLeaveModal(false)}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      disabled={busy}
-                      onClick={() => void confirmRegularLeave()}
-                    >
-                      {busy && <ButtonSpinner className="size-3.5" />}
-                      {busy ? "Leaving..." : "Leave group"}
-                    </Button>
                   </div>
                 )}
               </div>
-            </div>,
-            document.body,
-          )
-        : null;
+            )
+          ) : (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setShowLeaveModal(false)}
+                className="order-2 h-11 w-full rounded-2xl border-[#e5e2ed] bg-[#f7f6fb] text-sm font-bold text-[#302d43] hover:bg-[#ece9f4] sm:order-1"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={() => void confirmRegularLeave()}
+                className={`order-1 h-11 w-full rounded-2xl text-sm font-bold sm:order-2 ${MODAL_VARIANT_STYLES.danger.button}`}
+              >
+                {busy && <ButtonSpinner className="size-3.5" />}
+                {busy ? "Leaving..." : "Leave group"}
+              </Button>
+            </div>
+          )}
+        </div>
+      </ModalShell>
+    );
 
     return (
       <>
@@ -430,7 +434,12 @@ export function GroupMembershipButton({
 
 export function GroupPendingRequests({ requests }: { requests: PendingGroupRequestView[] }) {
   const router = useRouter();
+  const toast = useToast();
   const [busyId, setBusyId] = useState("");
+  const [pendingDecision, setPendingDecision] = useState<{
+    req: PendingGroupRequestView;
+    status: "approved" | "rejected";
+  } | null>(null);
   const [message, setMessage] = useState("");
 
   async function decide(requestId: string, status: "approved" | "rejected") {
@@ -443,11 +452,15 @@ export function GroupPendingRequests({ requests }: { requests: PendingGroupReque
         .eq("id", requestId)
         .eq("status", "pending");
       if (error) throw error;
+      toast.success(status === "approved" ? "Request approved." : "Request rejected.");
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Could not update request.");
+      const msg = caught instanceof Error ? caught.message : "Could not update request.";
+      setMessage(msg);
+      toast.error(msg);
     } finally {
       setBusyId("");
+      setPendingDecision(null);
     }
   }
 
@@ -460,13 +473,20 @@ export function GroupPendingRequests({ requests }: { requests: PendingGroupReque
       <ul className="space-y-2">
         {requests.map((req) => (
           <li key={req.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#f7f6fb] p-3">
-            <span className="text-sm font-bold">{req.requesterName}</span>
+            <div className="flex min-w-0 items-center gap-2.5">
+              <MemberAvatar
+                name={req.requesterName}
+                avatarUrl={req.requesterAvatarUrl}
+                size="sm"
+              />
+              <span className="truncate text-sm font-bold">{req.requesterName}</span>
+            </div>
             <div className="flex gap-1.5">
               <Button
                 type="button"
                 size="sm"
                 disabled={Boolean(busyId)}
-                onClick={() => void decide(req.id, "approved")}
+                onClick={() => setPendingDecision({ req, status: "approved" })}
                 className="h-8 rounded-lg bg-[#7c3aed] px-2.5 text-white hover:bg-[#6d28d9]"
               >
                 <Check aria-hidden="true" className="size-3.5" />
@@ -477,7 +497,7 @@ export function GroupPendingRequests({ requests }: { requests: PendingGroupReque
                 size="sm"
                 variant="outline"
                 disabled={Boolean(busyId)}
-                onClick={() => void decide(req.id, "rejected")}
+                onClick={() => setPendingDecision({ req, status: "rejected" })}
                 className="h-8 rounded-lg px-2.5"
               >
                 <X aria-hidden="true" className="size-3.5" />
@@ -487,6 +507,30 @@ export function GroupPendingRequests({ requests }: { requests: PendingGroupReque
           </li>
         ))}
       </ul>
+      <ConfirmModal
+        open={Boolean(pendingDecision)}
+        title={
+          pendingDecision?.status === "approved"
+            ? "Approve join request?"
+            : "Reject join request?"
+        }
+        description={
+          pendingDecision
+            ? pendingDecision.status === "approved"
+              ? `Add ${pendingDecision.req.requesterName} to this group as a member?`
+              : `Decline ${pendingDecision.req.requesterName}'s request to join this group?`
+            : undefined
+        }
+        confirmLabel={pendingDecision?.status === "approved" ? "Approve" : "Reject"}
+        variant={pendingDecision?.status === "approved" ? "success" : "danger"}
+        busy={Boolean(busyId)}
+        onConfirm={() => {
+          if (pendingDecision) {
+            return decide(pendingDecision.req.id, pendingDecision.status);
+          }
+        }}
+        onCancel={() => setPendingDecision(null)}
+      />
     </div>
   );
 }
@@ -498,32 +542,48 @@ export function GroupInviteMember({
   groupId: string;
   currentUserId: string;
 }) {
-  const [candidates, setCandidates] = useState<{ id: string; display_name: string; username: string | null }[]>([]);
+  const toast = useToast();
+  const [candidates, setCandidates] = useState<{ id: string; display_name: string | null; username: string | null; avatar_url: string | null }[]>([]);
   const [invited, setInvited] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<SearchValues>({ resolver: zodResolver(invitationSearchSchema) });
 
   async function search(values: SearchValues) {
     setMessage("");
     const term = values.query.trim().replace(/[%_*]/g, "");
     if (!term) return;
-    const { data, error } = await createSupabaseBrowserClient()
-      .from("profiles")
-      .select("id, display_name, username")
-      .neq("id", currentUserId)
-      .ilike("display_name", `%${term}%`)
-      .limit(15);
+    const supabase = createSupabaseBrowserClient();
+    const pattern = `%${term}%`;
+    const [{ data: names, error: nameError }, { data: usernames, error: usernameError }] =
+      await Promise.all([
+        supabase
+          .from("profiles")
+          .select("id, display_name, username, avatar_url")
+          .neq("id", currentUserId)
+          .ilike("display_name", pattern)
+          .limit(15),
+        supabase
+          .from("profiles")
+          .select("id, display_name, username, avatar_url")
+          .neq("id", currentUserId)
+          .ilike("username", pattern)
+          .limit(15),
+      ]);
+    const error = nameError ?? usernameError;
     if (error) {
       setMessage(error.message);
       return;
     }
-    setCandidates(data);
-    if (!data.length) setMessage("No members found.");
+    const merged = [
+      ...new Map([...(names ?? []), ...(usernames ?? [])].map((p) => [p.id, p])).values(),
+    ].slice(0, 15);
+    setCandidates(merged);
+    if (!merged.length) setMessage("No members found.");
   }
 
   async function invite(inviteeId: string) {
@@ -535,8 +595,11 @@ export function GroupInviteMember({
         .insert({ group_id: groupId, invitee_id: inviteeId });
       if (error) throw error;
       setInvited((prev) => [...prev, inviteeId]);
+      toast.success("Group invitation sent!");
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Could not send invite.");
+      const msg = caught instanceof Error ? caught.message : "Could not send invite.";
+      setMessage(msg);
+      toast.error(msg);
     } finally {
       setBusy("");
     }
@@ -551,12 +614,13 @@ export function GroupInviteMember({
           <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#89859a]" />
           <input
             {...register("query")}
-            placeholder="Search by name"
+            placeholder="Search by name or username"
             className="h-10 w-full rounded-xl border border-[#e5e2ed] bg-white pl-9 pr-3 text-sm outline-none"
           />
         </label>
-        <Button type="submit" className="h-10 rounded-xl bg-[#17152b] text-white">
-          Search
+        <Button type="submit" disabled={isSubmitting} className="h-10 rounded-xl bg-[#17152b] text-white">
+          {isSubmitting && <ButtonSpinner className="size-3.5" />}
+          {isSubmitting ? "Searching..." : "Search"}
         </Button>
       </form>
       {errors.query && <p role="alert" className="text-xs text-red-600">{errors.query.message}</p>}
@@ -565,7 +629,14 @@ export function GroupInviteMember({
         <ul className="divide-y divide-[#ece9f4] rounded-xl border border-[#ece9f4]">
           {candidates.map((c) => (
             <li key={c.id} className="flex items-center justify-between gap-2 p-2.5">
-              <span className="min-w-0 truncate text-sm font-semibold">{c.display_name}</span>
+              <div className="flex min-w-0 items-center gap-2.5">
+                <MemberAvatar
+                  name={getMemberDisplayName(c)}
+                  avatarUrl={c.avatar_url}
+                  size="sm"
+                />
+                <span className="truncate text-sm font-semibold">{getMemberDisplayName(c)}</span>
+              </div>
               <Button
                 type="button"
                 size="sm"
@@ -596,7 +667,12 @@ export function GroupMemberList({
   isAdmin: boolean;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [busyId, setBusyId] = useState("");
+  const [pendingAction, setPendingAction] = useState<{
+    member: GroupMemberView;
+    action: "remove" | "promote" | "demote";
+  } | null>(null);
   const [message, setMessage] = useState("");
 
   async function manage(targetUserId: string, action: "remove" | "promote" | "demote") {
@@ -609,11 +685,21 @@ export function GroupMemberList({
         p_action: action,
       });
       if (error) throw error;
+      toast.success(
+        action === "remove"
+          ? "Member removed."
+          : action === "promote"
+            ? "Member promoted to admin."
+            : "Admin demoted to member.",
+      );
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Could not update member.");
+      const msg = caught instanceof Error ? caught.message : "Could not update member.";
+      setMessage(msg);
+      toast.error(msg);
     } finally {
       setBusyId("");
+      setPendingAction(null);
     }
   }
 
@@ -627,12 +713,19 @@ export function GroupMemberList({
             key={member.userId}
             className="flex items-center justify-between gap-2 rounded-xl bg-[#f7f6fb] p-3"
           >
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold">{member.displayName}</p>
-              <p className="text-xs text-[#6b6880]">
-                {member.role === "admin" ? "Admin" : "Member"}
-                {member.username ? ` · @${member.username}` : ""}
-              </p>
+            <div className="flex min-w-0 items-center gap-3">
+              <MemberAvatar
+                name={member.displayName}
+                avatarUrl={member.avatarUrl}
+                size="md"
+              />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold">{member.displayName}</p>
+                <p className="truncate text-xs text-[#6b6880]">
+                  {member.role === "admin" ? "Admin" : "Member"}
+                  {member.username && member.displayName !== member.username ? ` · @${member.username}` : ""}
+                </p>
+              </div>
             </div>
             {isAdmin && member.userId !== currentUserId && (
               <div className="flex shrink-0 gap-1">
@@ -642,7 +735,10 @@ export function GroupMemberList({
                   variant="outline"
                   disabled={Boolean(busyId)}
                   onClick={() =>
-                    void manage(member.userId, member.role === "admin" ? "demote" : "promote")
+                    setPendingAction({
+                      member,
+                      action: member.role === "admin" ? "demote" : "promote",
+                    })
                   }
                   className="h-8 rounded-lg px-2 text-xs"
                   title={member.role === "admin" ? "Demote to member" : "Promote to admin"}
@@ -654,7 +750,7 @@ export function GroupMemberList({
                   size="sm"
                   variant="outline"
                   disabled={Boolean(busyId)}
-                  onClick={() => void manage(member.userId, "remove")}
+                  onClick={() => setPendingAction({ member, action: "remove" })}
                   className="h-8 rounded-lg px-2 text-red-600"
                   title="Remove member"
                 >
@@ -665,6 +761,46 @@ export function GroupMemberList({
           </li>
         ))}
       </ul>
+      <ConfirmModal
+        open={Boolean(pendingAction)}
+        title={
+          pendingAction?.action === "remove"
+            ? "Remove member?"
+            : pendingAction?.action === "promote"
+              ? "Promote to admin?"
+              : "Demote to member?"
+        }
+        description={
+          pendingAction
+            ? pendingAction.action === "remove"
+              ? `Remove ${pendingAction.member.displayName} from this group?`
+              : pendingAction.action === "promote"
+                ? `${pendingAction.member.displayName} will be able to manage members and group settings.`
+                : `${pendingAction.member.displayName} will no longer have admin permissions.`
+            : undefined
+        }
+        confirmLabel={
+          pendingAction?.action === "remove"
+            ? "Remove"
+            : pendingAction?.action === "promote"
+              ? "Promote"
+              : "Demote"
+        }
+        variant={
+          pendingAction?.action === "remove"
+            ? "danger"
+            : pendingAction?.action === "demote"
+              ? "warning"
+              : "default"
+        }
+        busy={Boolean(busyId)}
+        onConfirm={() => {
+          if (pendingAction) {
+            return manage(pendingAction.member.userId, pendingAction.action);
+          }
+        }}
+        onCancel={() => setPendingAction(null)}
+      />
     </div>
   );
 }

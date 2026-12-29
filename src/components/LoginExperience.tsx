@@ -18,7 +18,9 @@ import {
 } from "lucide-react";
 import ActivityHeroSlideshow from "./ActivityHeroSlideshow";
 import { ButtonSpinner } from "./AppLoader";
+import BlockingLoader from "./BlockingLoader";
 import BrandLogo from "./BrandLogo";
+import { useToast } from "./ToastProvider";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getPublicEnv } from "@/lib/env";
 import { authExperienceSchema } from "@/lib/validation";
@@ -28,6 +30,7 @@ type AuthValues = z.infer<typeof authExperienceSchema>;
 
 export default function LoginExperience() {
   const router = useRouter();
+  const toast = useToast();
   const [mode, setMode] = useState<Mode>("signup");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -93,21 +96,23 @@ export default function LoginExperience() {
         });
         if (resetError) throw resetError;
         setResetSent(true);
+        toast.success("Password reset email sent. Check your inbox.");
       } else if (values.mode === "signup") {
         const { data, error: signupError } = await supabase.auth.signUp({
           email: values.email,
           password: values.password,
           options: {
-            data: { display_name: values.email.split("@")[0] },
             emailRedirectTo: callbackUrl("/dashboard"),
           },
         });
         if (signupError) throw signupError;
         if (data.session) {
+          toast.success("Account created! Welcome to GetMates.");
           router.replace("/dashboard");
           router.refresh();
         } else {
           setSignupSent(true);
+          toast.success("Account created! Verify your email before signing in.");
         }
       } else {
         const { error: signinError } = await supabase.auth.signInWithPassword({
@@ -115,13 +120,15 @@ export default function LoginExperience() {
           password: values.password,
         });
         if (signinError) throw signinError;
+        toast.success("Welcome back!");
         router.replace("/dashboard");
         router.refresh();
       }
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Authentication failed. Please try again.",
-      );
+      const msg =
+        caught instanceof Error ? caught.message : "Authentication failed. Please try again.";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -129,6 +136,16 @@ export default function LoginExperience() {
 
   return (
     <div className="min-h-screen w-full bg-[#17152B] text-white flex flex-col relative overflow-x-hidden">
+      <BlockingLoader
+        open={loading}
+        label={
+          mode === "forgot_password"
+            ? "Sending reset email..."
+            : mode === "signup"
+              ? "Creating account..."
+              : "Signing in..."
+        }
+      />
       <header className="sticky top-0 z-30 w-full bg-[#17152B]/95 backdrop-blur-md border-b border-white/10 px-4 sm:px-6 lg:px-10 py-2.5 sm:py-3 flex items-center justify-between">
         <BrandLogo pulse />
         <div className="flex items-center gap-2.5">

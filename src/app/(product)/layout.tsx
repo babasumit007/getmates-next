@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import AppLoader from "@/components/AppLoader";
 import DashboardShell from "@/components/DashboardShell";
 import { AuthorizationError, requireUser } from "@/lib/authorization";
+import { getMemberDisplayName } from "@/lib/profile";
 
 export default function ProductLayout({ children }: LayoutProps<"/">) {
   return (
@@ -28,7 +29,7 @@ async function AuthenticatedProductShell({ children }: { children: React.ReactNo
   const [{ data: profile, error }, { count: unreadCount }, { data: isAdmin }] = await Promise.all([
     session.supabase
       .from("profiles")
-      .select("display_name")
+      .select("display_name, username, avatar_url")
       .eq("id", session.user.id)
       .single(),
     session.supabase
@@ -45,8 +46,9 @@ async function AuthenticatedProductShell({ children }: { children: React.ReactNo
 
   return (
     <DashboardShell
-      name={profile.display_name}
+      name={getMemberDisplayName(profile, session.user.email ?? "Member")}
       email={session.user.email ?? ""}
+      avatarUrl={profile.avatar_url}
       unreadCount={unreadCount ?? 0}
       isAdmin={Boolean(isAdmin)}
     >

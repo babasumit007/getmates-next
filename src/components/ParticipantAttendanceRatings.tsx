@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Star, XCircle } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import MemberAvatar from "@/components/MemberAvatar";
+import { useToast } from "@/components/ToastProvider";
 import { ratingSchema } from "@/lib/validation";
 import { Button } from "@/components/ui/button";
 
@@ -12,6 +14,7 @@ export type ParticipantRow = {
   userId: string;
   displayName: string;
   username: string | null;
+  avatarUrl?: string | null;
   role: "organizer" | "participant";
   attendanceStatus: "pending" | "attended" | "no_show";
   alreadyRatedByMe: boolean;
@@ -33,6 +36,7 @@ export default function ParticipantAttendanceRatings({
   participants: ParticipantRow[];
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [busyId, setBusyId] = useState("");
   const [ratingTarget, setRatingTarget] = useState<string>("");
   const [score, setScore] = useState(5);
@@ -50,9 +54,12 @@ export default function ParticipantAttendanceRatings({
       });
       if (error) throw error;
       setMessage("Attendance updated.");
+      toast.success("Attendance updated.");
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Could not update attendance.");
+      const msg = caught instanceof Error ? caught.message : "Could not update attendance.";
+      setMessage(msg);
+      toast.error(msg);
     } finally {
       setBusyId("");
     }
@@ -79,9 +86,12 @@ export default function ParticipantAttendanceRatings({
       setComment("");
       setScore(5);
       setMessage("Thanks for rating!");
+      toast.success("Rating submitted!");
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Could not submit rating.");
+      const msg = caught instanceof Error ? caught.message : "Could not submit rating.";
+      setMessage(msg);
+      toast.error(msg);
     } finally {
       setBusyId("");
     }
@@ -109,15 +119,17 @@ export default function ParticipantAttendanceRatings({
             <li key={member.userId} className="rounded-xl bg-[#f7f6fb] p-3.5">
               <div className="flex items-start justify-between gap-2">
                 <Link href={`/members/${member.userId}`} className="flex min-w-0 items-center gap-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#e8defd] font-bold text-[#6d28d9]">
-                    {member.displayName.slice(0, 1).toLocaleUpperCase()}
-                  </span>
+                  <MemberAvatar
+                    name={member.displayName}
+                    avatarUrl={member.avatarUrl}
+                    size="md"
+                  />
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-bold hover:text-[#6d28d9]">
                       {member.displayName}
                       {member.role === "organizer" ? " · Host" : ""}
                     </span>
-                    {member.username && (
+                    {member.username && member.displayName !== member.username && (
                       <span className="block truncate text-xs text-[#6b6880]">@{member.username}</span>
                     )}
                   </span>

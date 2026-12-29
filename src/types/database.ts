@@ -48,7 +48,7 @@ export type Database = {
         {
           id: string;
           username: string | null;
-          display_name: string;
+          display_name: string | null;
           bio: string | null;
           avatar_url: string | null;
           avatar_path: string | null;
@@ -65,7 +65,7 @@ export type Database = {
         {
           id: string;
           username?: string | null;
-          display_name: string;
+          display_name?: string | null;
           bio?: string | null;
           avatar_url?: string | null;
           avatar_path?: string | null;
@@ -81,7 +81,7 @@ export type Database = {
         },
         {
           username?: string | null;
-          display_name?: string;
+          display_name?: string | null;
           bio?: string | null;
           avatar_url?: string | null;
           avatar_path?: string | null;

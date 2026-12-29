@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import ConfirmModal from "@/components/ConfirmModal";
+import { useToast } from "@/components/ToastProvider";
 import { Button } from "@/components/ui/button";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -27,7 +29,9 @@ export default function AdminReportRow({
   createdAt: string;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [confirmStatus, setConfirmStatus] = useState<"resolved" | "dismissed" | null>(null);
   const [error, setError] = useState("");
 
   async function updateStatus(nextStatus: ReportStatus) {
@@ -39,11 +43,15 @@ export default function AdminReportRow({
         .update({ status: nextStatus })
         .eq("id", reportId);
       if (updateError) throw updateError;
+      toast.success(`Report marked as ${nextStatus}.`);
       router.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not update report.");
+      const msg = caught instanceof Error ? caught.message : "Could not update report.";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
+      setConfirmStatus(null);
     }
   }
 
@@ -89,7 +97,7 @@ export default function AdminReportRow({
               type="button"
               size="sm"
               disabled={busy}
-              onClick={() => void updateStatus("resolved")}
+              onClick={() => setConfirmStatus("resolved")}
               className="h-8 rounded-lg bg-emerald-600 text-xs text-white hover:bg-emerald-700"
             >
               Resolve
@@ -101,7 +109,7 @@ export default function AdminReportRow({
               size="sm"
               variant="outline"
               disabled={busy}
-              onClick={() => void updateStatus("dismissed")}
+              onClick={() => setConfirmStatus("dismissed")}
               className="h-8 rounded-lg text-xs text-[#6b6880]"
             >
               Dismiss
@@ -109,6 +117,26 @@ export default function AdminReportRow({
           )}
         </div>
       </div>
+      <ConfirmModal
+        open={Boolean(confirmStatus)}
+        title={
+          confirmStatus === "resolved" ? "Resolve this report?" : "Dismiss this report?"
+        }
+        description={
+          confirmStatus === "resolved"
+            ? "Mark this moderation report as resolved."
+            : "Dismiss this report without further action."
+        }
+        confirmLabel={confirmStatus === "resolved" ? "Resolve" : "Dismiss"}
+        variant={confirmStatus === "resolved" ? "success" : "danger"}
+        busy={busy}
+        onConfirm={() => {
+          if (confirmStatus) {
+            return updateStatus(confirmStatus);
+          }
+        }}
+        onCancel={() => setConfirmStatus(null)}
+      />
     </li>
   );
 }

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { CalendarPlus, Compass } from "lucide-react";
 import AppLoader from "@/components/AppLoader";
 import MyActivitiesTabs from "@/components/MyActivitiesTabs";
+import { getMemberDisplayName } from "@/lib/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export default function DashboardPage() {
@@ -73,12 +74,14 @@ async function DashboardContent() {
           .order("starts_at")
       : Promise.resolve({ data: [] }),
     inviterIds.length
-      ? supabase.from("profiles").select("id, display_name").in("id", inviterIds)
+      ? supabase.from("profiles").select("id, display_name, username").in("id", inviterIds)
       : Promise.resolve({ data: [] }),
   ]);
 
   const activityById = new Map((relatedActivities ?? []).map((a) => [a.id, a]));
-  const inviterById = new Map((inviters ?? []).map((p) => [p.id, p.display_name]));
+  const inviterById = new Map(
+    (inviters ?? []).map((p) => [p.id, getMemberDisplayName(p, "A GetMates member")]),
+  );
   const joinedSet = new Set(joinedIds);
   const joinedActivities = (relatedActivities ?? []).filter((a) => joinedSet.has(a.id));
 

@@ -5,7 +5,10 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { MessageSquare, Send } from "lucide-react";
 import AppLoader, { ButtonSpinner } from "@/components/AppLoader";
+import MemberAvatar from "@/components/MemberAvatar";
+import { useToast } from "@/components/ToastProvider";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { getMemberDisplayName } from "@/lib/profile";
 import { messageSchema } from "@/lib/validation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -18,6 +21,7 @@ type MessageItem = {
   content: string;
   created_at: string;
   authorName: string;
+  authorAvatarUrl: string | null;
 };
 
 export default function ActivityDiscussion({
@@ -31,6 +35,7 @@ export default function ActivityDiscussion({
   canPost: boolean;
   isTerminal: boolean;
 }) {
+  const toast = useToast();
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [loading, setLoading] = useState(!isTerminal);
   const [error, setError] = useState("");
@@ -57,15 +62,22 @@ export default function ActivityDiscussion({
 
       const userIds = [...new Set(rows.map((row) => row.user_id))];
       const { data: profiles } = userIds.length
-        ? await supabase.from("profiles").select("id, display_name").in("id", userIds)
+        ? await supabase
+            .from("profiles")
+            .select("id, display_name, username, avatar_url")
+            .in("id", userIds)
         : { data: [] };
-      const nameMap = new Map((profiles ?? []).map((p) => [p.id, p.display_name]));
+      const profileMap = new Map((profiles ?? []).map((p) => [p.id, p]));
 
       setMessages(
-        rows.map((row) => ({
-          ...row,
-          authorName: nameMap.get(row.user_id) ?? "Member",
-        })),
+        rows.map((row) => {
+          const author = profileMap.get(row.user_id);
+          return {
+            ...row,
+            authorName: getMemberDisplayName(author),
+            authorAvatarUrl: author?.avatar_url ?? null,
+          };
+        }),
       );
       setError("");
     } catch (caught) {
@@ -108,7 +120,9 @@ export default function ActivityDiscussion({
       reset();
       await loadMessages();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not send message.");
+      const msg = caught instanceof Error ? caught.message : "Could not send message.";
+      setError(msg);
+      toast.error(msg);
     }
   }
 
@@ -143,8 +157,15 @@ export default function ActivityDiscussion({
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[#6b6880]">
-                        <span>{mine ? "You" : msg.authorName}</span>
-                        <span>
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <MemberAvatar
+                            name={msg.authorName}
+                            avatarUrl={msg.authorAvatarUrl}
+                            size="xs"
+                          />
+                          <span className="truncate">{mine ? "You" : msg.authorName}</span>
+                        </span>
+                        <span className="shrink-0">
                           {new Intl.DateTimeFormat("en", { timeStyle: "short" }).format(
                             new Date(msg.created_at),
                           )}

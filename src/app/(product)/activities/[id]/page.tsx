@@ -8,11 +8,13 @@ import ActivityJoinRequests from "@/components/ActivityJoinRequests";
 import ActivityMergeCard from "@/components/ActivityMergeCard";
 import AppLoader from "@/components/AppLoader";
 import InviteMemberForm from "@/components/InviteMemberForm";
+import MemberAvatar from "@/components/MemberAvatar";
 import ParticipantAttendanceRatings from "@/components/ParticipantAttendanceRatings";
 import ReportBlockModal from "@/components/ReportBlockModal";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatActivityDate } from "@/lib/dates";
 import { scoreSimilarActivities } from "@/lib/matching";
+import { getMemberDisplayName } from "@/lib/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export default function ActivityDetailPage({
@@ -68,7 +70,7 @@ async function ActivityDetails({ params }: { params: Promise<{ id: string }> }) 
       .order("joined_at"),
     supabase
       .from("profiles")
-      .select("id, display_name, username")
+      .select("id, display_name, username, avatar_url")
       .eq("id", activity.created_by)
       .single(),
     supabase
@@ -127,7 +129,10 @@ async function ActivityDetails({ params }: { params: Promise<{ id: string }> }) 
     ]),
   ];
   const { data: profiles, error: profilesError } = profileIds.length
-    ? await supabase.from("profiles").select("id, display_name, username").in("id", profileIds)
+    ? await supabase
+        .from("profiles")
+        .select("id, display_name, username, avatar_url")
+        .in("id", profileIds)
     : { data: [], error: null };
   if (profilesError) throw profilesError;
 
@@ -224,8 +229,9 @@ async function ActivityDetails({ params }: { params: Promise<{ id: string }> }) 
                   const profile = profilesById.get(member.user_id);
                   return {
                     userId: member.user_id,
-                    displayName: profile?.display_name ?? "Member",
+                    displayName: getMemberDisplayName(profile),
                     username: profile?.username ?? null,
+                    avatarUrl: profile?.avatar_url ?? null,
                     role: member.role,
                     attendanceStatus: member.attendance_status,
                     alreadyRatedByMe: ratedByMeSet.has(member.user_id),
@@ -278,10 +284,21 @@ async function ActivityDetails({ params }: { params: Promise<{ id: string }> }) 
           <Card>
             <CardContent className="p-5">
               <p className="text-xs font-bold uppercase tracking-wide text-[#89859a]">Hosted by</p>
-              <Link href={`/members/${host.id}`} className="mt-2 block text-lg font-extrabold hover:text-[#6d28d9]">
-                {host.display_name}
+              <Link href={`/members/${host.id}`} className="mt-2.5 flex items-center gap-3 hover:text-[#6d28d9]">
+                <MemberAvatar
+                  name={getMemberDisplayName(host)}
+                  avatarUrl={host.avatar_url}
+                  size="lg"
+                />
+                <span className="min-w-0">
+                  <span className="block truncate text-lg font-extrabold">
+                    {getMemberDisplayName(host)}
+                  </span>
+                  {host.display_name?.trim() && host.username && (
+                    <span className="block truncate text-sm text-[#6b6880]">@{host.username}</span>
+                  )}
+                </span>
               </Link>
-              {host.username && <p className="text-sm text-[#6b6880]">@{host.username}</p>}
               <div className="mt-5">
                 <ActivityActions
                   activityId={activity.id}
@@ -304,7 +321,8 @@ async function ActivityDetails({ params }: { params: Promise<{ id: string }> }) 
                   requests={(pendingRequests ?? []).map((req) => ({
                     id: req.id,
                     requester_id: req.requester_id,
-                    requesterName: profilesById.get(req.requester_id)?.display_name ?? "Member",
+                    requesterName: getMemberDisplayName(profilesById.get(req.requester_id)),
+                    requesterAvatarUrl: profilesById.get(req.requester_id)?.avatar_url ?? null,
                     message: req.message,
                   }))}
                 />

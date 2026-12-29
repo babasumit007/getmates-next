@@ -4,6 +4,7 @@ import { useState } from "react";
 import { UserPlus } from "lucide-react";
 import UserSearchSelector from "@/components/UserSearchSelector";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useToast } from "@/components/ToastProvider";
 import { Button } from "@/components/ui/button";
 
 export default function InviteMemberForm({
@@ -13,6 +14,7 @@ export default function InviteMemberForm({
   activityId: string;
   userId: string;
 }) {
+  const toast = useToast();
   const [sentTo, setSentTo] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
@@ -26,8 +28,11 @@ export default function InviteMemberForm({
         .insert({ activity_id: activityId, invitee_id: inviteeId });
       if (error) throw error;
       setSentTo((current) => [...current, inviteeId]);
+      toast.success("Invitation sent!");
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Could not send this invitation.");
+      const msg = caught instanceof Error ? caught.message : "Could not send this invitation.";
+      setMessage(msg);
+      toast.error(msg);
     } finally {
       setBusy("");
     }

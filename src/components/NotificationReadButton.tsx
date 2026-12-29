@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useToast } from "@/components/ToastProvider";
 import { Button } from "@/components/ui/button";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export default function NotificationReadButton({ notificationId }: { notificationId: string }) {
   const router = useRouter();
+  const toast = useToast();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -22,9 +24,12 @@ export default function NotificationReadButton({ notificationId }: { notificatio
         .maybeSingle();
       if (updateError) throw updateError;
       if (!data) throw new Error("This notification is no longer available.");
+      toast.success("Marked as read.");
       router.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not update this notification.");
+      const msg = caught instanceof Error ? caught.message : "Could not update this notification.";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }

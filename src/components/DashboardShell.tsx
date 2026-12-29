@@ -19,6 +19,7 @@ import {
 import { useTranslations } from "next-intl";
 import LocaleSwitcher from "@/components/LocaleSwitcher";
 import BrandLogo from "@/components/BrandLogo";
+import MemberAvatar from "@/components/MemberAvatar";
 import SignOutButton from "@/app/dashboard/sign-out-button";
 
 const navigation = [
@@ -36,12 +37,14 @@ export default function DashboardShell({
   children,
   name,
   email,
+  avatarUrl = null,
   unreadCount = 0,
   isAdmin = false,
 }: {
   children: React.ReactNode;
   name: string;
   email: string;
+  avatarUrl?: string | null;
   unreadCount?: number;
   isAdmin?: boolean;
 }) {
@@ -106,7 +109,7 @@ export default function DashboardShell({
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-[#f7f6fb] text-[#17152b]">
+      <div className="min-h-screen overflow-x-clip bg-[#f7f6fb] text-[#17152b]">
         {/* Desktop sidebar */}
         <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-[#ece9f4] bg-white p-5 lg:flex">
           <Link href="/dashboard" className="mb-9 flex items-center">
@@ -116,8 +119,13 @@ export default function DashboardShell({
             {renderNavLinks()}
           </nav>
           <div className="border-t border-[#ece9f4] pt-4">
-            <p className="truncate text-sm font-bold">{name}</p>
-            <p className="mb-4 truncate text-xs text-[#6b6880]">{email}</p>
+            <Link href="/profile" className="mb-4 flex items-center gap-3 rounded-xl p-1 -m-1 transition-colors hover:bg-[#f7f6fb]">
+              <MemberAvatar name={name} avatarUrl={avatarUrl} size="md" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold">{name}</p>
+                <p className="truncate text-xs text-[#6b6880]">{email}</p>
+              </div>
+            </Link>
             <SignOutButton />
           </div>
         </aside>
@@ -154,8 +162,17 @@ export default function DashboardShell({
                 {renderNavLinks(() => setMenuOpen(false))}
               </nav>
               <div className="border-t border-[#ece9f4] pt-4">
-                <p className="truncate text-sm font-bold">{name}</p>
-                <p className="mb-4 truncate text-xs text-[#6b6880]">{email}</p>
+                <Link
+                  href="/profile"
+                  onClick={() => setMenuOpen(false)}
+                  className="mb-4 flex items-center gap-3 rounded-xl p-1 -m-1 transition-colors hover:bg-[#f7f6fb]"
+                >
+                  <MemberAvatar name={name} avatarUrl={avatarUrl} size="md" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold">{name}</p>
+                    <p className="truncate text-xs text-[#6b6880]">{email}</p>
+                  </div>
+                </Link>
                 <SignOutButton />
               </div>
             </motion.aside>
@@ -201,7 +218,13 @@ export default function DashboardShell({
               + Group
             </Link>
             <LocaleSwitcher />
-            <span className="hidden max-w-40 truncate text-sm font-semibold sm:block">{name}</span>
+            <Link
+              href="/profile"
+              className="flex items-center gap-2 rounded-full py-0.5 pl-0.5 pr-1 transition-colors hover:bg-[#f7f6fb] sm:pr-2.5"
+            >
+              <MemberAvatar name={name} avatarUrl={avatarUrl} size="sm" />
+              <span className="hidden max-w-40 truncate text-sm font-semibold sm:block">{name}</span>
+            </Link>
           </div>
         </header>
 

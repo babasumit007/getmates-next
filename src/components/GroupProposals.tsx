@@ -6,9 +6,13 @@ import { useRouter } from "next/navigation";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Check, Sparkles, ThumbsUp, X } from "lucide-react";
+import { ButtonSpinner } from "@/components/AppLoader";
+import BlockingLoader from "@/components/BlockingLoader";
 import DateTimeInput from "@/components/DateTimeInput";
+import ConfirmModal from "@/components/ConfirmModal";
 import { formatActivityDate } from "@/lib/dates";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useToast } from "@/components/ToastProvider";
 import { activityCategories, proposalSchema } from "@/lib/validation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -44,8 +48,13 @@ export default function GroupProposals({
   categories?: string[];
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [showForm, setShowForm] = useState(false);
   const [busyId, setBusyId] = useState("");
+  const [pendingDecision, setPendingDecision] = useState<{
+    proposal: GroupProposalView;
+    action: "approve" | "reject";
+  } | null>(null);
   const [message, setMessage] = useState("");
   const {
     register,
@@ -86,9 +95,12 @@ export default function GroupProposals({
       if (error) throw error;
       reset();
       setShowForm(false);
+      toast.success("Proposal posted!");
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Could not create proposal.");
+      const msg = caught instanceof Error ? caught.message : "Could not create proposal.";
+      setMessage(msg);
+      toast.error(msg);
     }
   }
 
@@ -110,8 +122,11 @@ export default function GroupProposals({
         if (error) throw error;
       }
       router.refresh();
+      toast.success(proposal.userInterested ? "Interest removed." : "Marked as interested!");
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Could not update interest.");
+      const msg = caught instanceof Error ? caught.message : "Could not update interest.";
+      setMessage(msg);
+      toast.error(msg);
     } finally {
       setBusyId("");
     }
@@ -126,12 +141,16 @@ export default function GroupProposals({
         { p_proposal_id: proposalId },
       );
       if (error) throw error;
+      toast.success("Proposal approved and converted to an activity!");
       router.push(`/activities/${activityId}`);
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Could not approve proposal.");
+      const msg = caught instanceof Error ? caught.message : "Could not approve proposal.";
+      setMessage(msg);
+      toast.error(msg);
     } finally {
       setBusyId("");
+      setPendingDecision(null);
     }
   }
 
@@ -145,16 +164,21 @@ export default function GroupProposals({
         .eq("id", proposalId)
         .eq("status", "open");
       if (error) throw error;
+      toast.success("Proposal rejected.");
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Could not reject proposal.");
+      const msg = caught instanceof Error ? caught.message : "Could not reject proposal.";
+      setMessage(msg);
+      toast.error(msg);
     } finally {
       setBusyId("");
+      setPendingDecision(null);
     }
   }
 
   return (
     <Card>
+      <BlockingLoader open={isSubmitting} label="Posting proposal..." />
       <CardContent className="space-y-4 p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -214,6 +238,7 @@ export default function GroupProposals({
             </label>
             <div className="flex justify-end sm:col-span-2">
               <Button type="submit" disabled={isSubmitting} className="bg-[#7c3aed] text-white hover:bg-[#6d28d9]">
+                {isSubmitting && <ButtonSpinner className="size-4" />}
                 {isSubmitting ? "Submitting..." : "Post proposal"}
               </Button>
             </div>
@@ -273,7 +298,7 @@ export default function GroupProposals({
                               type="button"
                               size="sm"
                               disabled={Boolean(busyId) || !ready}
-                              onClick={() => void approve(proposal.id)}
+                              onClick={() => setPendingDecision({ proposal, action: "approve" })}
                               className="h-8 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
                               title={ready ? "Convert to group-only activity" : `Needs ${proposal.min_participants} interested`}
                             >
@@ -285,7 +310,7 @@ export default function GroupProposals({
                               size="sm"
                               variant="outline"
                               disabled={Boolean(busyId)}
-                              onClick={() => void reject(proposal.id)}
+                              onClick={() => setPendingDecision({ proposal, action: "reject" })}
                               className="h-8 rounded-lg text-red-600"
                             >
                               <X aria-hidden="true" className="size-3.5" />
@@ -308,6 +333,31 @@ export default function GroupProposals({
             No proposals yet. Pitch the next outing for your squad!
           </p>
         )}
+        <ConfirmModal
+          open={Boolean(pendingDecision)}
+          title={
+            pendingDecision?.action === "approve"
+              ? "Approve this proposal?"
+              : "Reject this proposal?"
+          }
+          description={
+            pendingDecision
+              ? pendingDecision.action === "approve"
+                ? `"${pendingDecision.proposal.title}" will be converted into a group-only activity.`
+                : `"${pendingDecision.proposal.title}" will be marked as rejected.`
+              : undefined
+          }
+          confirmLabel={pendingDecision?.action === "approve" ? "Approve" : "Reject"}
+          variant={pendingDecision?.action === "approve" ? "success" : "danger"}
+          busy={Boolean(busyId)}
+          onConfirm={() => {
+            if (!pendingDecision) return;
+            return pendingDecision.action === "approve"
+              ? approve(pendingDecision.proposal.id)
+              : reject(pendingDecision.proposal.id);
+          }}
+          onCancel={() => setPendingDecision(null)}
+        />
       </CardContent>
     </Card>
   );

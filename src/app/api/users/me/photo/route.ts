@@ -128,5 +128,8 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ photoUrl: photo.publicUrl });
+  return NextResponse.json({
+    photoUrl: photo.publicUrl,
+    message: "Profile photo updated successfully.",
+  });
 }

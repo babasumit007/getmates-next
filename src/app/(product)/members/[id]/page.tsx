@@ -5,6 +5,7 @@ import { Briefcase, MapPin, Star, UserRound } from "lucide-react";
 import AppLoader from "@/components/AppLoader";
 import ReportBlockModal from "@/components/ReportBlockModal";
 import { Card, CardContent } from "@/components/ui/card";
+import { getMemberDisplayName } from "@/lib/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export default function MemberProfilePage({
@@ -79,7 +80,7 @@ async function MemberProfileContent({
           <ReportBlockModal
             targetType="user"
             targetId={profile.id}
-            targetLabel={profile.display_name}
+            targetLabel={getMemberDisplayName(profile)}
             allowBlock
             alreadyBlocked={Boolean(ownBlock)}
           />
@@ -101,8 +102,10 @@ async function MemberProfileContent({
           >
             {!profile.avatar_url && <UserRound className="size-9" />}
           </div>
-          <h1 className="mt-5 text-3xl font-black">{profile.display_name}</h1>
-          {profile.username && <p className="mt-1 text-sm text-[#6b6880]">@{profile.username}</p>}
+          <h1 className="mt-5 text-3xl font-black">{getMemberDisplayName(profile)}</h1>
+          {profile.display_name?.trim() && profile.username && (
+            <p className="mt-1 text-sm text-[#6b6880]">@{profile.username}</p>
+          )}
           {reputation && Number(reputation.rating_count) > 0 && (
             <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">
               <Star className="size-3.5 fill-amber-400 text-amber-400" />

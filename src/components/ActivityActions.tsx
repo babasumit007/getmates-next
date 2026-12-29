@@ -6,6 +6,8 @@ import { useTranslations } from "next-intl";
 import { Check, CheckCircle2, LogOut, Send, XCircle } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { ButtonSpinner } from "@/components/AppLoader";
+import ConfirmModal from "@/components/ConfirmModal";
+import { useToast } from "@/components/ToastProvider";
 import { Button } from "@/components/ui/button";
 
 type Props = {
@@ -22,12 +24,14 @@ type Props = {
 export default function ActivityActions(props: Props) {
   const router = useRouter();
   const t = useTranslations("Activities");
+  const toast = useToast();
   const [memberStatus, setMemberStatus] = useState(props.currentMemberStatus);
   const [memberRole, setMemberRole] = useState(props.currentMemberRole);
   const [activityStatus, setActivityStatus] = useState(props.status);
   const [requested, setRequested] = useState(Boolean(props.hasPendingJoinRequest));
   const [requestNote, setRequestNote] = useState("");
   const [pending, setPending] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<"leave" | "cancel" | "complete" | null>(null);
   const [message, setMessage] = useState("");
 
   async function perform(action: "join" | "leave" | "cancel" | "complete" | "request") {
@@ -46,7 +50,9 @@ export default function ActivityActions(props: Props) {
         if (error) throw error;
         if (!data) throw new Error("This activity could not be found.");
         setActivityStatus(nextStatus);
-        setMessage(nextStatus === "cancelled" ? t("cancelled") : "Activity marked as completed.");
+        const msg = nextStatus === "cancelled" ? t("cancelled") : "Activity marked as completed.";
+        setMessage(msg);
+        toast.success(msg);
       } else if (action === "request") {
         const { error } = await supabase
           .from("activity_join_requests")
@@ -56,7 +62,9 @@ export default function ActivityActions(props: Props) {
           });
         if (error) throw error;
         setRequested(true);
-        setMessage("Join request sent to the host.");
+        const msg = "Join request sent to the host.";
+        setMessage(msg);
+        toast.success(msg);
       } else if (action === "leave" || memberStatus === "left") {
         const nextStatus = action === "leave" ? "left" : "accepted";
         const { data, error } = await supabase
@@ -70,7 +78,9 @@ export default function ActivityActions(props: Props) {
         if (!data) throw new Error("Your membership could not be found.");
         setMemberStatus(nextStatus);
         setMemberRole("participant");
-        setMessage(nextStatus === "left" ? t("left") : t("joined"));
+        const msg = nextStatus === "left" ? t("left") : t("joined");
+        setMessage(msg);
+        toast.success(msg);
       } else {
         const { error } = await supabase
           .from("activity_members")
@@ -79,13 +89,17 @@ export default function ActivityActions(props: Props) {
         setMemberStatus("accepted");
         setMemberRole("participant");
         setMessage(t("joined"));
+        toast.success(t("joined"));
       }
 
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not update this activity.");
+      const msg = error instanceof Error ? error.message : "Could not update this activity.";
+      setMessage(msg);
+      toast.error(msg);
     } finally {
       setPending(false);
+      setConfirmAction(null);
     }
   }
 
@@ -111,7 +125,7 @@ export default function ActivityActions(props: Props) {
           <Button
             type="button"
             disabled={pending}
-            onClick={() => void perform("complete")}
+            onClick={() => setConfirmAction("complete")}
             className="h-10 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700"
           >
             <CheckCircle2 aria-hidden="true" />
@@ -121,7 +135,7 @@ export default function ActivityActions(props: Props) {
             type="button"
             variant="destructive"
             disabled={pending}
-            onClick={() => void perform("cancel")}
+            onClick={() => setConfirmAction("cancel")}
             className="h-10 rounded-xl"
           >
             <XCircle aria-hidden="true" />
@@ -129,6 +143,26 @@ export default function ActivityActions(props: Props) {
           </Button>
         </div>
         {message && <p role="status" className="text-sm text-[#6b6880]">{message}</p>}
+        <ConfirmModal
+          open={confirmAction === "complete"}
+          title="Mark activity as completed?"
+          description="This closes the discussion and lets participants rate attendance."
+          confirmLabel="Mark complete"
+          variant="success"
+          busy={pending}
+          onConfirm={() => perform("complete")}
+          onCancel={() => setConfirmAction(null)}
+        />
+        <ConfirmModal
+          open={confirmAction === "cancel"}
+          title="Cancel this activity?"
+          description="Participants will no longer be able to join or post messages in this plan."
+          confirmLabel="Cancel activity"
+          variant="danger"
+          busy={pending}
+          onConfirm={() => perform("cancel")}
+          onCancel={() => setConfirmAction(null)}
+        />
       </div>
     );
   }
@@ -143,13 +177,23 @@ export default function ActivityActions(props: Props) {
           type="button"
           variant="outline"
           disabled={pending}
-          onClick={() => void perform("leave")}
+          onClick={() => setConfirmAction("leave")}
           className="h-10 rounded-xl"
         >
           <LogOut aria-hidden="true" />
           {pending ? t("updating") : t("leave")}
         </Button>
         {message && <p role="status" className="text-sm text-[#6b6880]">{message}</p>}
+        <ConfirmModal
+          open={confirmAction === "leave"}
+          title="Leave this activity?"
+          description="Your spot will be freed up for other members."
+          confirmLabel="Leave activity"
+          variant="danger"
+          busy={pending}
+          onConfirm={() => perform("leave")}
+          onCancel={() => setConfirmAction(null)}
+        />
       </div>
     );
   }

@@ -16,6 +16,7 @@ import GroupProposals from "@/components/GroupProposals";
 import ReportBlockModal from "@/components/ReportBlockModal";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatActivityDate } from "@/lib/dates";
+import { getMemberDisplayName } from "@/lib/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { activityCategories } from "@/lib/validation";
 
@@ -130,7 +131,10 @@ async function GroupDetails({
     ]),
   ];
   const { data: profiles } = profileIds.length
-    ? await supabase.from("profiles").select("id, display_name, username").in("id", profileIds)
+    ? await supabase
+        .from("profiles")
+        .select("id, display_name, username, avatar_url")
+        .in("id", profileIds)
     : { data: [] };
   const profileMap = new Map((profiles ?? []).map((p) => [p.id, p]));
 
@@ -191,7 +195,7 @@ async function GroupDetails({
                       .filter((m) => m.user_id !== user.id)
                       .map((m) => ({
                         userId: m.user_id,
-                        displayName: profileMap.get(m.user_id)?.display_name ?? "Member",
+                        displayName: getMemberDisplayName(profileMap.get(m.user_id)),
                       }))}
                   />
                 </div>
@@ -221,8 +225,9 @@ async function GroupDetails({
                 members={members.map((m) => ({
                   userId: m.user_id,
                   role: m.role,
-                  displayName: profileMap.get(m.user_id)?.display_name ?? "Member",
+                  displayName: getMemberDisplayName(profileMap.get(m.user_id)),
                   username: profileMap.get(m.user_id)?.username ?? null,
+                  avatarUrl: profileMap.get(m.user_id)?.avatar_url ?? null,
                 }))}
               />
             </CardContent>
@@ -250,7 +255,8 @@ async function GroupDetails({
                   requests={(pendingRequests ?? []).map((req) => ({
                     id: req.id,
                     requesterId: req.requester_id,
-                    requesterName: profileMap.get(req.requester_id)?.display_name ?? "Member",
+                    requesterName: getMemberDisplayName(profileMap.get(req.requester_id)),
+                    requesterAvatarUrl: profileMap.get(req.requester_id)?.avatar_url ?? null,
                   }))}
                 />
               </CardContent>

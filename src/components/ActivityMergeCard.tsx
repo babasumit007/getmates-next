@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { GitMerge } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import ConfirmModal from "@/components/ConfirmModal";
+import { useToast } from "@/components/ToastProvider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -15,7 +17,9 @@ export default function ActivityMergeCard({
   targets: { id: string; title: string }[];
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [targetId, setTargetId] = useState(targets[0]?.id ?? "");
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -31,14 +35,20 @@ export default function ActivityMergeCard({
         p_target_activity_id: targetId,
       });
       if (error) throw error;
+      toast.success("Activities merged.");
       router.push(`/activities/${targetId}`);
       router.refresh();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Could not merge activities.");
+      const msg = caught instanceof Error ? caught.message : "Could not merge activities.";
+      setMessage(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
+      setConfirmOpen(false);
     }
   }
+
+  const targetTitle = targets.find((target) => target.id === targetId)?.title ?? "the selected activity";
 
   return (
     <Card>
@@ -66,11 +76,21 @@ export default function ActivityMergeCard({
           type="button"
           variant="outline"
           disabled={busy}
-          onClick={() => void merge()}
+          onClick={() => setConfirmOpen(true)}
           className="h-9 w-full rounded-xl"
         >
           {busy ? "Merging..." : "Merge activity"}
         </Button>
+        <ConfirmModal
+          open={confirmOpen}
+          title="Merge this activity?"
+          description={`All accepted participants will be moved into "${targetTitle}" and this activity will be closed permanently.`}
+          confirmLabel="Merge activity"
+          variant="warning"
+          busy={busy}
+          onConfirm={merge}
+          onCancel={() => setConfirmOpen(false)}
+        />
       </CardContent>
     </Card>
   );

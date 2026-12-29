@@ -86,11 +86,15 @@ export default function DateInput({
   }
 
   const segmentClass =
-    "bg-transparent text-center text-sm outline-none placeholder:text-[#a09cb0] disabled:opacity-50";
+    "bg-transparent text-center text-sm outline-none placeholder:text-[#a09cb0] disabled:cursor-not-allowed disabled:opacity-70";
 
   return (
     <div
-      className={`flex h-11 items-center gap-1 rounded-xl border border-[#e5e2ed] bg-white px-3 focus-within:border-[#a78bfa] focus-within:ring-2 focus-within:ring-[#7c3aed]/15 ${className}`}
+      className={`flex h-11 items-center gap-1 rounded-xl border border-[#e5e2ed] px-3 ${
+        disabled
+          ? "cursor-not-allowed bg-[#f7f6fb] text-[#6b6880]"
+          : "bg-white focus-within:border-[#a78bfa] focus-within:ring-2 focus-within:ring-[#7c3aed]/15"
+      } ${className}`}
       aria-label={ariaLabel}
     >
       <input
@@ -148,7 +152,12 @@ export default function DateInput({
         aria-label="Year"
         className={`w-12 ${segmentClass}`}
       />
-      <label className="relative ml-auto flex cursor-pointer items-center text-[#7c3aed]" title="Open calendar">
+      <label
+        className={`relative ml-auto flex items-center text-[#7c3aed] ${
+          disabled ? "pointer-events-none opacity-40" : "cursor-pointer"
+        }`}
+        title={disabled ? undefined : "Open calendar"}
+      >
         <Calendar aria-hidden="true" className="size-4" />
         <input
           type="date"
@@ -156,7 +165,7 @@ export default function DateInput({
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
-          className="absolute inset-0 cursor-pointer opacity-0"
+          className="absolute inset-0 cursor-pointer opacity-0 disabled:cursor-not-allowed"
           aria-label="Pick date from calendar"
         />
       </label>

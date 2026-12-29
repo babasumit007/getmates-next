@@ -8,6 +8,7 @@ import LocaleSwitcher from "@/components/LocaleSwitcher";
 import PwaInstallButton from "@/components/PwaInstallButton";
 import SignOutButton from "@/app/dashboard/sign-out-button";
 import { Card, CardContent } from "@/components/ui/card";
+import { getMemberDisplayName } from "@/lib/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export default function SettingsPage() {
@@ -34,7 +35,10 @@ async function SettingsContent() {
 
   const blockedIds = [...new Set((blocks ?? []).map((b) => b.blocked_user_id))];
   const { data: blockedProfiles } = blockedIds.length
-    ? await supabase.from("profiles").select("id, display_name, username").in("id", blockedIds)
+    ? await supabase
+        .from("profiles")
+        .select("id, display_name, username, avatar_url")
+        .in("id", blockedIds)
     : { data: [] };
   const blockedMap = new Map((blockedProfiles ?? []).map((p) => [p.id, p]));
 
@@ -82,8 +86,9 @@ async function SettingsContent() {
           <BlockedUsersList
             users={blockedIds.map((id) => ({
               blockedUserId: id,
-              displayName: blockedMap.get(id)?.display_name ?? "Member",
+              displayName: getMemberDisplayName(blockedMap.get(id)),
               username: blockedMap.get(id)?.username ?? null,
+              avatarUrl: blockedMap.get(id)?.avatar_url ?? null,
             }))}
           />
         </CardContent>

@@ -6,6 +6,7 @@ import AppLoader from "@/components/AppLoader";
 import InvitationResponse from "@/components/InvitationResponse";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatActivityDate } from "@/lib/dates";
+import { getMemberDisplayName } from "@/lib/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export default function InvitationsPage() {
@@ -41,7 +42,7 @@ async function InvitationsContent() {
         ? supabase.from("activities").select("id, title, starts_at, timezone, city").in("id", activityIds)
         : Promise.resolve({ data: [], error: null }),
       inviterIds.length
-        ? supabase.from("profiles").select("id, display_name").in("id", inviterIds)
+        ? supabase.from("profiles").select("id, display_name, username").in("id", inviterIds)
         : Promise.resolve({ data: [], error: null }),
     ]);
 
@@ -70,7 +71,7 @@ async function InvitationsContent() {
                   <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
                       <p className="text-xs font-bold uppercase tracking-wide text-[#89859a]">
-                        Invitation from {inviter?.display_name ?? "a GetMates member"}
+                        Invitation from {getMemberDisplayName(inviter, "a GetMates member")}
                       </p>
                       <Link href={`/activities/${activity.id}`} className="mt-1 block truncate text-lg font-extrabold hover:text-[#6d28d9]">
                         {activity.title}

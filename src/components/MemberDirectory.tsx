@@ -4,16 +4,19 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Search, UserRound } from "lucide-react";
+import { Search } from "lucide-react";
+import MemberAvatar from "@/components/MemberAvatar";
 import { memberSearchSchema } from "@/lib/validation";
+import { getMemberDisplayName } from "@/lib/profile";
 import { Card, CardContent } from "@/components/ui/card";
 import type { z } from "zod";
 
 type Values = z.infer<typeof memberSearchSchema>;
 type Member = {
   id: string;
-  display_name: string;
+  display_name: string | null;
   username: string | null;
+  avatar_url: string | null;
   bio: string | null;
   city: string | null;
 };
@@ -28,7 +31,7 @@ export default function MemberDirectory({ members }: { members: Member[] }) {
   const filtered = useMemo(() => {
     const term = query.toLocaleLowerCase();
     return members.filter((member) =>
-      `${member.display_name} ${member.username ?? ""} ${member.city ?? ""}`
+      `${member.display_name ?? ""} ${member.username ?? ""} ${member.city ?? ""}`
         .toLocaleLowerCase()
         .includes(term),
     );
@@ -55,17 +58,19 @@ export default function MemberDirectory({ members }: { members: Member[] }) {
       {errors.query && <p role="alert" className="text-xs text-red-600">{errors.query.message}</p>}
       {filtered.length ? (
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((member) => (
+          {filtered.map((member) => {
+            const label = getMemberDisplayName(member);
+            return (
             <li key={member.id}>
               <Link href={`/members/${member.id}`} className="block h-full rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7c3aed]">
                 <Card className="h-full transition-shadow hover:shadow-md">
                   <CardContent className="flex items-start gap-3 p-5">
-                    <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#e8defd] text-[#6d28d9]">
-                      {member.display_name ? member.display_name.slice(0, 1).toLocaleUpperCase() : <UserRound className="size-5" />}
-                    </span>
+                    <MemberAvatar name={label} avatarUrl={member.avatar_url} size="lg" />
                     <span className="min-w-0">
-                      <span className="block truncate font-extrabold">{member.display_name}</span>
-                      {member.username && <span className="block truncate text-xs text-[#6b6880]">@{member.username}</span>}
+                      <span className="block truncate font-extrabold">{label}</span>
+                      {member.display_name?.trim() && member.username && (
+                        <span className="block truncate text-xs text-[#6b6880]">@{member.username}</span>
+                      )}
                       {member.city && <span className="mt-1 block truncate text-xs text-[#89859a]">{member.city}</span>}
                       <span className="mt-2 line-clamp-2 block text-sm text-[#6b6880]">
                         {member.bio || "A GetMates member ready to meet new people."}
@@ -75,7 +80,8 @@ export default function MemberDirectory({ members }: { members: Member[] }) {
                 </Card>
               </Link>
             </li>
-          ))}
+            );
+          })}
         </ul>
       ) : (
         <Card>

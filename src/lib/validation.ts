@@ -164,7 +164,7 @@ export const activitySchema = z
   );
 
 export const profileSchema = z.object({
-  displayName: z.string().trim().min(1).max(80),
+  displayName: optionalText(80),
   username: z.union([
     z.literal(""),
     z.string().regex(/^[a-zA-Z0-9_]{3,30}$/, "Use 3–30 letters, numbers, or underscores."),

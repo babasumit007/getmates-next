@@ -23,9 +23,10 @@ async function MembersContent() {
 
   const { data: members, error } = await supabase
     .from("profiles")
-    .select("id, display_name, username, bio, city")
+    .select("id, display_name, username, avatar_url, bio, city")
     .neq("id", user.id)
-    .order("display_name")
+    .order("display_name", { nullsFirst: false })
+    .order("username")
     .limit(100);
   if (error) throw error;
 

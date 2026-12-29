@@ -9,6 +9,8 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import DateInput from "@/components/DateInput";
 import ProfilePhotoUpload from "@/components/ProfilePhotoUpload";
 import { ButtonSpinner } from "@/components/AppLoader";
+import BlockingLoader from "@/components/BlockingLoader";
+import { useToast } from "@/components/ToastProvider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { z } from "zod";
@@ -31,6 +33,7 @@ export default function OnboardingForm({
   initialPhotoUrl: string | null;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const {
@@ -69,10 +72,13 @@ export default function OnboardingForm({
         })
         .eq("id", userId);
       if (updateError) throw updateError;
+      toast.success("Profile setup complete!");
       router.replace("/dashboard");
       router.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not complete onboarding.");
+      const errMsg = caught instanceof Error ? caught.message : "Could not complete onboarding.";
+      setError(errMsg);
+      toast.error(errMsg);
     } finally {
       setSaving(false);
     }
@@ -80,6 +86,7 @@ export default function OnboardingForm({
 
   return (
     <div className="space-y-5">
+      <BlockingLoader open={saving} label="Saving your profile..." />
       <Card>
         <CardContent className="p-5 sm:p-7">
           <ProfilePhotoUpload initialPhotoUrl={initialPhotoUrl} />
