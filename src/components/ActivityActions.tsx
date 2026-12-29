@@ -3,18 +3,20 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Check, LogOut, XCircle } from "lucide-react";
+import { Check, CheckCircle2, LogOut, Send, XCircle } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { ButtonSpinner } from "@/components/AppLoader";
 import { Button } from "@/components/ui/button";
 
 type Props = {
   activityId: string;
   userId: string;
-  status: "draft" | "published" | "cancelled" | "completed";
-  visibility: "public" | "invite_only";
+  status: "draft" | "published" | "cancelled" | "completed" | "merged";
+  visibility: "public" | "invite_only" | "group_only";
   currentMemberRole: "organizer" | "participant" | null;
   currentMemberStatus: "accepted" | "left" | null;
   isFull: boolean;
+  hasPendingJoinRequest?: boolean;
 };
 
 export default function ActivityActions(props: Props) {
@@ -23,25 +25,38 @@ export default function ActivityActions(props: Props) {
   const [memberStatus, setMemberStatus] = useState(props.currentMemberStatus);
   const [memberRole, setMemberRole] = useState(props.currentMemberRole);
   const [activityStatus, setActivityStatus] = useState(props.status);
+  const [requested, setRequested] = useState(Boolean(props.hasPendingJoinRequest));
+  const [requestNote, setRequestNote] = useState("");
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
 
-  async function perform(action: "join" | "leave" | "cancel") {
+  async function perform(action: "join" | "leave" | "cancel" | "complete" | "request") {
     setPending(true);
     setMessage("");
     try {
       const supabase = createSupabaseBrowserClient();
-      if (action === "cancel") {
+      if (action === "cancel" || action === "complete") {
+        const nextStatus = action === "cancel" ? "cancelled" : "completed";
         const { data, error } = await supabase
           .from("activities")
-          .update({ status: "cancelled" })
+          .update({ status: nextStatus })
           .eq("id", props.activityId)
           .select("id")
           .maybeSingle();
         if (error) throw error;
         if (!data) throw new Error("This activity could not be found.");
-        setActivityStatus("cancelled");
-        setMessage(t("cancelled"));
+        setActivityStatus(nextStatus);
+        setMessage(nextStatus === "cancelled" ? t("cancelled") : "Activity marked as completed.");
+      } else if (action === "request") {
+        const { error } = await supabase
+          .from("activity_join_requests")
+          .insert({
+            activity_id: props.activityId,
+            message: requestNote.trim() || null,
+          });
+        if (error) throw error;
+        setRequested(true);
+        setMessage("Join request sent to the host.");
       } else if (action === "leave" || memberStatus === "left") {
         const nextStatus = action === "leave" ? "left" : "accepted";
         const { data, error } = await supabase
@@ -74,10 +89,14 @@ export default function ActivityActions(props: Props) {
     }
   }
 
-  if (activityStatus === "cancelled" || activityStatus === "completed") {
+  if (activityStatus === "cancelled" || activityStatus === "completed" || activityStatus === "merged") {
     return (
       <p className="rounded-xl bg-[#f7f6fb] px-4 py-3 text-sm font-semibold text-[#6b6880]">
-        {activityStatus === "cancelled" ? t("statusCancelled") : t("statusCompleted")}
+        {activityStatus === "cancelled"
+          ? t("statusCancelled")
+          : activityStatus === "merged"
+            ? "This activity was merged into another plan."
+            : t("statusCompleted")}
       </p>
     );
   }
@@ -88,16 +107,27 @@ export default function ActivityActions(props: Props) {
         <p className="flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
           <Check aria-hidden="true" className="size-4" /> {t("hosting")}
         </p>
-        <Button
-          type="button"
-          variant="destructive"
-          disabled={pending}
-          onClick={() => void perform("cancel")}
-          className="h-10 rounded-xl"
-        >
-          <XCircle aria-hidden="true" />
-          {pending ? t("cancelling") : t("cancel")}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            disabled={pending}
+            onClick={() => void perform("complete")}
+            className="h-10 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700"
+          >
+            <CheckCircle2 aria-hidden="true" />
+            {pending ? t("updating") : "Mark complete"}
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={pending}
+            onClick={() => void perform("cancel")}
+            className="h-10 rounded-xl"
+          >
+            <XCircle aria-hidden="true" />
+            {pending ? t("cancelling") : t("cancel")}
+          </Button>
+        </div>
         {message && <p role="status" className="text-sm text-[#6b6880]">{message}</p>}
       </div>
     );
@@ -124,11 +154,41 @@ export default function ActivityActions(props: Props) {
     );
   }
 
-  if (props.visibility === "invite_only") {
+  if (props.visibility === "invite_only" || props.visibility === "group_only") {
+    if (requested) {
+      return (
+        <p className="rounded-xl bg-[#f1edff] px-4 py-3 text-sm font-semibold text-[#6d28d9]">
+          Join request pending host approval.
+        </p>
+      );
+    }
+
     return (
-      <p className="rounded-xl bg-[#f7f6fb] px-4 py-3 text-sm text-[#6b6880]">
-        {t("inviteOnly")}
-      </p>
+      <div className="space-y-3">
+        <p className="rounded-xl bg-[#f7f6fb] px-4 py-3 text-xs text-[#6b6880]">
+          {props.visibility === "group_only"
+            ? "This activity is for group members."
+            : t("inviteOnly")}
+        </p>
+        <textarea
+          value={requestNote}
+          onChange={(event) => setRequestNote(event.target.value)}
+          maxLength={500}
+          rows={2}
+          placeholder="Optional note for the host..."
+          className="w-full resize-none rounded-xl border border-[#e5e2ed] bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#7c3aed]/15"
+        />
+        <Button
+          type="button"
+          disabled={pending || props.isFull}
+          onClick={() => void perform("request")}
+          className="h-10 w-full rounded-xl bg-[#7c3aed] text-white hover:bg-[#6d28d9]"
+        >
+          <Send aria-hidden="true" className="size-4" />
+          {pending ? "Sending..." : props.isFull ? t("full") : "Request to join"}
+        </Button>
+        {message && <p role="status" className="text-sm text-[#6b6880]">{message}</p>}
+      </div>
     );
   }
 
@@ -140,6 +200,7 @@ export default function ActivityActions(props: Props) {
         onClick={() => void perform("join")}
         className="h-11 w-full rounded-xl bg-[#7c3aed] text-white hover:bg-[#6d28d9]"
       >
+        {pending && <ButtonSpinner />}
         {pending ? t("joining") : props.isFull ? t("full") : memberStatus === "left" ? t("rejoin") : t("join")}
       </Button>
       {message && <p role="status" className="text-sm text-[#6b6880]">{message}</p>}

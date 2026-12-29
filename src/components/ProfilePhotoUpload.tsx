@@ -5,7 +5,13 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Camera } from "lucide-react";
+import { ButtonSpinner } from "@/components/AppLoader";
 import { Button } from "@/components/ui/button";
+import {
+  compressProfileImage,
+  formatBytesKb,
+  MAX_PROFILE_PHOTO_BYTES,
+} from "@/lib/imageCompressor";
 
 const photoSchema = z.object({
   photo: z
@@ -14,7 +20,6 @@ const photoSchema = z.object({
       "Choose an image.",
     )
     .refine((files) => files.length === 1, "Choose one image.")
-    .refine((files) => files.length === 1 && files[0].size <= 120 * 1024, "Image must be 120 KB or smaller.")
     .refine(
       (files) =>
         files.length === 1 && ["image/jpeg", "image/png", "image/webp"].includes(files[0].type),
@@ -28,8 +33,10 @@ type Output = z.output<typeof photoSchema>;
 
 export default function ProfilePhotoUpload({
   initialPhotoUrl,
+  onUploaded,
 }: {
   initialPhotoUrl: string | null;
+  onUploaded?: (photoUrl: string) => void;
 }) {
   const [photoUrl, setPhotoUrl] = useState(initialPhotoUrl);
   const [message, setMessage] = useState("");
@@ -44,15 +51,25 @@ export default function ProfilePhotoUpload({
     setMessage("");
     setUploading(true);
     try {
+      const originalSize = photo.size;
+      const optimized =
+        originalSize > MAX_PROFILE_PHOTO_BYTES ? await compressProfileImage(photo) : photo;
+
       const body = new FormData();
-      body.set("photo", photo);
+      body.set("photo", optimized);
       const response = await fetch("/api/users/me/photo", { method: "POST", body });
       const result = (await response.json()) as { photoUrl?: string; error?: string };
       if (!response.ok || !result.photoUrl) {
         throw new Error(result.error ?? "Could not upload your photo.");
       }
+
       setPhotoUrl(result.photoUrl);
-      setMessage("Profile photo updated.");
+      onUploaded?.(result.photoUrl);
+      setMessage(
+        originalSize > MAX_PROFILE_PHOTO_BYTES
+          ? `Profile photo updated (compressed ${formatBytesKb(originalSize)} → ${formatBytesKb(optimized.size)}).`
+          : `Profile photo updated (${formatBytesKb(optimized.size)}).`,
+      );
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not upload your photo.");
     } finally {
@@ -65,8 +82,16 @@ export default function ProfilePhotoUpload({
       <div
         role={photoUrl ? "img" : undefined}
         aria-label={photoUrl ? "Current profile photo" : undefined}
-        className="grid size-20 place-items-center overflow-hidden rounded-full bg-[#e8defd] text-2xl font-black text-[#6d28d9]"
-        style={photoUrl ? { backgroundImage: `url("${photoUrl}")`, backgroundPosition: "center", backgroundSize: "cover" } : undefined}
+        className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-full bg-[#e8defd] text-2xl font-black text-[#6d28d9]"
+        style={
+          photoUrl
+            ? {
+                backgroundImage: `url("${photoUrl}")`,
+                backgroundPosition: "center",
+                backgroundSize: "cover",
+              }
+            : undefined
+        }
       >
         {!photoUrl && <Camera aria-hidden="true" className="size-7" />}
       </div>
@@ -81,10 +106,13 @@ export default function ProfilePhotoUpload({
           />
         </label>
         {errors.photo && <p role="alert" className="mt-1 text-xs text-red-600">{errors.photo.message}</p>}
-        <p className="mt-1 text-xs text-[#89859a]">JPEG, PNG or WebP. Maximum 120 KB.</p>
+        <p className="mt-1 text-xs text-[#89859a]">
+          JPEG, PNG or WebP. Automatically compressed to ≤120 KB before upload.
+        </p>
         {message && <p role="status" className="mt-1 text-xs text-[#6b6880]">{message}</p>}
       </div>
       <Button type="submit" disabled={uploading} variant="outline" className="rounded-xl">
+        {uploading && <ButtonSpinner className="text-[#7c3aed]" />}
         {uploading ? "Uploading..." : "Upload"}
       </Button>
     </form>

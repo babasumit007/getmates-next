@@ -17,6 +17,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import ActivityHeroSlideshow from "./ActivityHeroSlideshow";
+import { ButtonSpinner } from "./AppLoader";
 import BrandLogo from "./BrandLogo";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getPublicEnv } from "@/lib/env";
@@ -77,7 +78,11 @@ export default function LoginExperience() {
       const supabase = createSupabaseBrowserClient();
       const env = getPublicEnv();
       const callbackUrl = (nextPath: string) => {
-        const url = new URL("/auth/callback", env.NEXT_PUBLIC_SITE_URL || window.location.origin);
+        const origin =
+          typeof window !== "undefined" && window.location.origin
+            ? window.location.origin
+            : env.NEXT_PUBLIC_SITE_URL;
+        const url = new URL("/auth/callback", origin);
         url.searchParams.set("next", nextPath);
         return url.toString();
       };
@@ -362,7 +367,10 @@ export default function LoginExperience() {
                     className="w-full flex items-center justify-center gap-2 py-3 px-5 rounded-xl text-sm font-bold text-white bg-[#7C3AED] hover:bg-[#6D28D9] disabled:opacity-60 shadow-lg"
                   >
                     {loading ? (
-                      "Please wait..."
+                      <>
+                        <ButtonSpinner />
+                        Please wait...
+                      </>
                     ) : (
                       <>
                         {mode === "forgot_password"

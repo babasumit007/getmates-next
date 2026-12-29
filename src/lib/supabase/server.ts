@@ -1,11 +1,13 @@
 import "server-only";
 
 import { createServerClient } from "@supabase/ssr";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { getPublicEnv } from "@/lib/env";
 import type { Database } from "@/types/database";
 
 export async function createSupabaseServerClient() {
+  await io();
   const cookieStore = await cookies();
   const env = getPublicEnv();
 

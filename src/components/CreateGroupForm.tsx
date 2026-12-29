@@ -8,6 +8,7 @@ import { ArrowLeft, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { groupSchema } from "@/lib/validation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { ButtonSpinner } from "@/components/AppLoader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { z } from "zod";
@@ -98,7 +99,7 @@ export default function CreateGroupForm() {
           disabled={isSubmitting}
           className="h-11 rounded-xl bg-[#7c3aed] px-5 text-white hover:bg-[#6d28d9]"
         >
-          <Plus aria-hidden="true" className="size-4" />
+          {isSubmitting ? <ButtonSpinner /> : <Plus aria-hidden="true" className="size-4" />}
           {isSubmitting ? t("submitting") : t("submit")}
         </Button>
       </div>

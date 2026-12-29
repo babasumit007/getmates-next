@@ -1,14 +1,22 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
 import { Plus } from "lucide-react";
 import ActivityCard from "@/components/ActivityCard";
 import ActivityFilterForm from "@/components/ActivityFilterForm";
+import AppLoader from "@/components/AppLoader";
 import { Card, CardContent } from "@/components/ui/card";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { activityCategories } from "@/lib/validation";
 
 type SearchValue = string | string[] | undefined;
-type SearchParams = Promise<{ q?: SearchValue; city?: SearchValue; category?: SearchValue }>;
+type SearchParams = Promise<{
+  q?: SearchValue;
+  city?: SearchValue;
+  category?: SearchValue;
+  date?: SearchValue;
+}>;
 
 export default function ActivitiesPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -22,14 +30,16 @@ async function ActivityList({ searchParams }: { searchParams: SearchParams }) {
   const search = await searchParams;
   const t = await getTranslations("Activities");
   const value = (input: SearchValue) => (Array.isArray(input) ? input[0] : input) ?? "";
+  const rawDate = value(search.date).trim();
   const filters = {
     q: value(search.q).trim().replace(/[%_*]/g, "").slice(0, 80),
     city: value(search.city).trim().replace(/[%_*]/g, "").slice(0, 80),
     category: value(search.category).slice(0, 80),
+    date: /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : "",
   };
-  const queryText = filters.q;
-  const city = filters.city;
   const supabase = await createSupabaseServerClient();
+  await connection();
+
   let query = supabase
     .from("activities")
     .select("*")
@@ -39,19 +49,30 @@ async function ActivityList({ searchParams }: { searchParams: SearchParams }) {
     .order("starts_at")
     .limit(100);
 
-  if (city) query = query.ilike("city", `%${city}%`);
+  if (filters.city) query = query.ilike("city", `%${filters.city}%`);
   if (filters.category) query = query.eq("category", filters.category);
-
-  const { data: fetchedActivities, error } = await query;
-  if (error) {
-    throw error;
+  if (filters.date) {
+    query = query
+      .gte("starts_at", `${filters.date}T00:00:00.000Z`)
+      .lte("starts_at", `${filters.date}T23:59:59.999Z`);
   }
 
+  const [{ data: fetchedActivities, error }, { data: categoryRows }] = await Promise.all([
+    query,
+    supabase.from("categories").select("name").eq("is_active", true).order("sort_order"),
+  ]);
+  if (error) throw error;
+
+  const categories =
+    categoryRows && categoryRows.length > 0
+      ? categoryRows.map((c) => c.name)
+      : [...activityCategories];
+
   const activities = fetchedActivities.filter((activity) => {
-    if (!queryText) return true;
+    if (!filters.q) return true;
     return `${activity.title} ${activity.description ?? ""} ${activity.city ?? ""}`
       .toLocaleLowerCase()
-      .includes(queryText.toLocaleLowerCase());
+      .includes(filters.q.toLocaleLowerCase());
   });
 
   const ids = activities.map(({ id }) => id);
@@ -63,9 +84,7 @@ async function ActivityList({ searchParams }: { searchParams: SearchParams }) {
         .eq("status", "accepted")
     : { data: [], error: null };
 
-  if (membersError) {
-    throw membersError;
-  }
+  if (membersError) throw membersError;
 
   const counts = new Map<string, number>();
   const participantCounts = new Map<string, number>();
@@ -95,7 +114,7 @@ async function ActivityList({ searchParams }: { searchParams: SearchParams }) {
 
       <Card>
         <CardContent className="p-4 sm:p-5">
-          <ActivityFilterForm filters={filters} />
+          <ActivityFilterForm filters={filters} categories={categories} />
         </CardContent>
       </Card>
 
@@ -129,11 +148,5 @@ async function ActivityList({ searchParams }: { searchParams: SearchParams }) {
 }
 
 function ActivityListFallback() {
-  return (
-    <Card>
-      <CardContent className="py-12 text-center text-sm text-[#6b6880]">
-        Loading activities...
-      </CardContent>
-    </Card>
-  );
+  return <AppLoader label="Loading activities..." />;
 }

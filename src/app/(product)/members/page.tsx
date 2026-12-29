@@ -1,8 +1,18 @@
+import { Suspense } from "react";
+import AppLoader from "@/components/AppLoader";
 import MemberDirectory from "@/components/MemberDirectory";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export default async function MembersPage() {
+export default function MembersPage() {
+  return (
+    <Suspense fallback={<AppLoader label="Loading members..." />}>
+      <MembersContent />
+    </Suspense>
+  );
+}
+
+async function MembersContent() {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },

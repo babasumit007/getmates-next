@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -112,11 +112,13 @@ const slides = [
 export default function ActivityHeroSlideshow() {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const touchStartX = useRef<number | null>(null);
   const slide = slides[index];
   const Icon = slide.icon;
 
   useEffect(() => {
-    if (paused) return;
+    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (paused || prefersReduced) return;
     const timer = window.setInterval(() => setIndex((value) => (value + 1) % slides.length), 5500);
     return () => window.clearInterval(timer);
   }, [paused]);
@@ -125,13 +127,34 @@ export default function ActivityHeroSlideshow() {
   const next = () => setIndex((value) => (value + 1) % slides.length);
 
   return (
-    <div className="relative w-full select-none">
+    <div
+      className="relative w-full select-none outline-none"
+      tabIndex={0}
+      aria-label="Activity showcase slideshow"
+      onKeyDown={(event) => {
+        if (event.key === "ArrowLeft") previous();
+        if (event.key === "ArrowRight") next();
+      }}
+      onTouchStart={(event) => {
+        touchStartX.current = event.touches[0]?.clientX ?? null;
+      }}
+      onTouchEnd={(event) => {
+        if (touchStartX.current === null) return;
+        const deltaX = (event.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+        if (Math.abs(deltaX) > 45) {
+          if (deltaX > 0) previous();
+          else next();
+        }
+        touchStartX.current = null;
+      }}
+    >
       <div className="relative w-full aspect-[4/3] sm:aspect-[16/10] lg:aspect-[16/10] max-h-[500px] rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl border border-white/10 bg-[#211D3D] group">
         {slides.map((item, itemIndex) => (
           <Image
             key={item.id}
             src={item.src}
             alt={item.tag}
+            loading={itemIndex === 0 ? "eager" : "lazy"}
             className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ${
               itemIndex === index ? "opacity-100" : "opacity-0"
             }`}

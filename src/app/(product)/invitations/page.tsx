@@ -1,12 +1,22 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CalendarDays, Inbox } from "lucide-react";
+import AppLoader from "@/components/AppLoader";
 import InvitationResponse from "@/components/InvitationResponse";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatActivityDate } from "@/lib/dates";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export default async function InvitationsPage() {
+export default function InvitationsPage() {
+  return (
+    <Suspense fallback={<AppLoader label="Loading invitations..." />}>
+      <InvitationsContent />
+    </Suspense>
+  );
+}
+
+async function InvitationsContent() {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },

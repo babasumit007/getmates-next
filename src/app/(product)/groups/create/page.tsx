@@ -1,8 +1,18 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import AppLoader from "@/components/AppLoader";
 import CreateGroupForm from "@/components/CreateGroupForm";
 
-export default async function CreateGroupPage() {
+export default function CreateGroupPage() {
+  return (
+    <Suspense fallback={<AppLoader label="Loading form..." />}>
+      <CreateGroupContent />
+    </Suspense>
+  );
+}
+
+async function CreateGroupContent() {
   const t = await getTranslations("Groups");
 
   return (

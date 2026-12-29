@@ -1,11 +1,18 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { CalendarDays, MapPin, Users } from "lucide-react";
+import { CalendarDays, MapPin, Sparkles, Users } from "lucide-react";
 import ActivityActions from "@/components/ActivityActions";
+import ActivityDiscussion from "@/components/ActivityDiscussion";
+import ActivityJoinRequests from "@/components/ActivityJoinRequests";
+import ActivityMergeCard from "@/components/ActivityMergeCard";
+import AppLoader from "@/components/AppLoader";
 import InviteMemberForm from "@/components/InviteMemberForm";
+import ParticipantAttendanceRatings from "@/components/ParticipantAttendanceRatings";
+import ReportBlockModal from "@/components/ReportBlockModal";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatActivityDate } from "@/lib/dates";
+import { scoreSimilarActivities } from "@/lib/matching";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export default function ActivityDetailPage({
@@ -41,52 +48,126 @@ async function ActivityDetails({ params }: { params: Promise<{ id: string }> }) 
   if (error?.code === "PGRST116") notFound();
   if (error) throw error;
 
-  const [{ data: members, error: membersError }, { data: host, error: hostError }, { data: ownMembership, error: ownMembershipError }] =
-    await Promise.all([
-      supabase
-        .from("activity_members")
-        .select("user_id, role, joined_at")
-        .eq("activity_id", id)
-        .eq("status", "accepted")
-        .order("joined_at"),
-      supabase
-        .from("profiles")
-        .select("id, display_name, username")
-        .eq("id", activity.created_by)
-        .single(),
-      supabase
-        .from("activity_members")
-        .select("role, status")
-        .eq("activity_id", id)
-        .eq("user_id", user.id)
-        .maybeSingle(),
-    ]);
+  const isHost = activity.created_by === user.id;
+
+  const [
+    { data: members, error: membersError },
+    { data: host, error: hostError },
+    { data: ownMembership, error: ownMembershipError },
+    { data: ownRequest },
+    { data: pendingRequests },
+    { data: myRatings },
+    { data: mergeTargets },
+    { data: similarCandidates },
+  ] = await Promise.all([
+    supabase
+      .from("activity_members")
+      .select("user_id, role, attendance_status, joined_at")
+      .eq("activity_id", id)
+      .eq("status", "accepted")
+      .order("joined_at"),
+    supabase
+      .from("profiles")
+      .select("id, display_name, username")
+      .eq("id", activity.created_by)
+      .single(),
+    supabase
+      .from("activity_members")
+      .select("role, status, attendance_status")
+      .eq("activity_id", id)
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("activity_join_requests")
+      .select("id")
+      .eq("activity_id", id)
+      .eq("requester_id", user.id)
+      .eq("status", "pending")
+      .maybeSingle(),
+    isHost
+      ? supabase
+          .from("activity_join_requests")
+          .select("id, requester_id, message")
+          .eq("activity_id", id)
+          .eq("status", "pending")
+          .order("created_at")
+      : Promise.resolve({ data: [] }),
+    supabase
+      .from("ratings")
+      .select("ratee_id")
+      .eq("activity_id", id)
+      .eq("rater_id", user.id),
+    isHost && activity.status === "published"
+      ? supabase
+          .from("activities")
+          .select("id, title")
+          .eq("created_by", user.id)
+          .eq("status", "published")
+          .neq("id", id)
+          .order("starts_at")
+          .limit(20)
+      : Promise.resolve({ data: [] }),
+    supabase
+      .from("activities")
+      .select("id, title, category, starts_at, timezone, city, location_name")
+      .eq("status", "published")
+      .eq("category", activity.category)
+      .neq("id", id)
+      .limit(30),
+  ]);
 
   if (membersError) throw membersError;
   if (hostError) throw hostError;
   if (ownMembershipError) throw ownMembershipError;
 
-  const memberIds = [...new Set(members.map(({ user_id }) => user_id))];
-  const { data: profiles, error: profilesError } = memberIds.length
-    ? await supabase
-        .from("profiles")
-        .select("id, display_name, username")
-        .in("id", memberIds)
+  const profileIds = [
+    ...new Set([
+      ...members.map(({ user_id }) => user_id),
+      ...(pendingRequests ?? []).map(({ requester_id }) => requester_id),
+    ]),
+  ];
+  const { data: profiles, error: profilesError } = profileIds.length
+    ? await supabase.from("profiles").select("id, display_name, username").in("id", profileIds)
     : { data: [], error: null };
   if (profilesError) throw profilesError;
 
   const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
+  const ratedByMeSet = new Set((myRatings ?? []).map((r) => r.ratee_id));
   const participantCount = members.filter(({ role }) => role === "participant").length;
   const isFull =
     activity.max_participants !== null && participantCount >= activity.max_participants;
-  const isHost = activity.created_by === user.id;
+  const isParticipant = isHost || ownMembership?.status === "accepted";
+  const isTerminal =
+    activity.status === "cancelled" ||
+    activity.status === "completed" ||
+    activity.status === "merged";
   const date = formatActivityDate(activity.starts_at, activity.timezone, "en", "full");
+  const similarMatches = scoreSimilarActivities(activity, similarCandidates ?? [], 3);
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <Link href="/activities" className="text-sm font-bold text-[#6d28d9] hover:underline">
-        ← All activities
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link href="/activities" className="text-sm font-bold text-[#6d28d9] hover:underline">
+          ← All activities
+        </Link>
+        {!isHost && (
+          <ReportBlockModal
+            targetType="activity"
+            targetId={activity.id}
+            targetLabel={activity.title}
+          />
+        )}
+      </div>
+
+      {activity.status === "merged" && activity.merged_into_id && (
+        <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          This plan was merged into another activity.{" "}
+          <Link href={`/activities/${activity.merged_into_id}`} className="font-bold underline">
+            Open merged activity →
+          </Link>
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-6">
           <Card className="overflow-hidden">
@@ -101,6 +182,11 @@ async function ActivityDetails({ params }: { params: Promise<{ id: string }> }) 
                     Invite only
                   </span>
                 )}
+                {activity.visibility === "group_only" && (
+                  <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-800">
+                    Group only
+                  </span>
+                )}
               </div>
               <h1 className="text-3xl font-black tracking-tight sm:text-4xl">{activity.title}</h1>
               <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-[#6b6880]">
@@ -111,12 +197,15 @@ async function ActivityDetails({ params }: { params: Promise<{ id: string }> }) 
                 <DetailItem
                   icon={<MapPin className="size-4" />}
                   label="Where"
-                  value={[activity.location_name, activity.city].filter(Boolean).join(" · ") || "Location to be shared"}
+                  value={
+                    [activity.location_name, activity.city].filter(Boolean).join(" · ") ||
+                    "Location to be shared"
+                  }
                 />
                 <DetailItem
                   icon={<Users className="size-4" />}
                   label="People"
-                  value={`${members.length} going${activity.max_participants ? ` · ${participantCount}/${activity.max_participants} participant spots` : ""}`}
+                  value={`${members.length} going${activity.min_participants ? ` · min ${activity.min_participants}` : ""}${activity.max_participants ? ` · ${participantCount}/${activity.max_participants} participant spots` : ""}`}
                 />
               </div>
             </CardContent>
@@ -124,35 +213,74 @@ async function ActivityDetails({ params }: { params: Promise<{ id: string }> }) 
 
           <Card>
             <CardContent className="p-6">
-              <h2 className="text-lg font-extrabold">People going</h2>
-              <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-                {members.map((member) => {
+              <h2 className="mb-4 text-lg font-extrabold">People going</h2>
+              <ParticipantAttendanceRatings
+                activityId={activity.id}
+                activityStatus={activity.status}
+                currentUserId={user.id}
+                isHost={isHost}
+                currentUserAttended={ownMembership?.attendance_status === "attended"}
+                participants={members.map((member) => {
                   const profile = profilesById.get(member.user_id);
-                  if (!profile) return null;
-                  return (
-                    <li key={member.user_id} className="flex items-center gap-3 rounded-xl bg-[#f7f6fb] p-3">
-                      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#e8defd] font-bold text-[#6d28d9]">
-                        {profile.display_name.slice(0, 1).toLocaleUpperCase()}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-bold">
-                          {profile.display_name}{member.role === "organizer" ? " · Host" : ""}
-                        </span>
-                        {profile.username && <span className="block truncate text-xs text-[#6b6880]">@{profile.username}</span>}
-                      </span>
-                    </li>
-                  );
+                  return {
+                    userId: member.user_id,
+                    displayName: profile?.display_name ?? "Member",
+                    username: profile?.username ?? null,
+                    role: member.role,
+                    attendanceStatus: member.attendance_status,
+                    alreadyRatedByMe: ratedByMeSet.has(member.user_id),
+                  };
                 })}
-              </ul>
+              />
             </CardContent>
           </Card>
+
+          {isParticipant && (
+            <ActivityDiscussion
+              activityId={activity.id}
+              currentUserId={user.id}
+              canPost={activity.status === "published"}
+              isTerminal={isTerminal}
+            />
+          )}
+
+          {similarMatches.length > 0 && (
+            <Card>
+              <CardContent className="space-y-3 p-6">
+                <div className="flex items-center gap-2">
+                  <Sparkles aria-hidden="true" className="size-4 text-[#7c3aed]" />
+                  <h2 className="text-lg font-extrabold">Similar plans nearby</h2>
+                </div>
+                <ul className="grid gap-3 sm:grid-cols-3">
+                  {similarMatches.map((match) => (
+                    <li key={match.id}>
+                      <Link
+                        href={`/activities/${match.id}`}
+                        className="block rounded-xl bg-[#f7f6fb] p-3.5 hover:bg-[#f1edff]"
+                      >
+                        <span className="inline-flex rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#6d28d9]">
+                          {match.label}
+                        </span>
+                        <p className="mt-2 truncate text-sm font-bold">{match.title}</p>
+                        <p className="mt-1 text-xs text-[#6b6880]">
+                          {formatActivityDate(match.starts_at, match.timezone)}
+                        </p>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
         </div>
 
         <aside className="space-y-5">
           <Card>
             <CardContent className="p-5">
               <p className="text-xs font-bold uppercase tracking-wide text-[#89859a]">Hosted by</p>
-              <p className="mt-2 text-lg font-extrabold">{host.display_name}</p>
+              <Link href={`/members/${host.id}`} className="mt-2 block text-lg font-extrabold hover:text-[#6d28d9]">
+                {host.display_name}
+              </Link>
               {host.username && <p className="text-sm text-[#6b6880]">@{host.username}</p>}
               <div className="mt-5">
                 <ActivityActions
@@ -163,20 +291,43 @@ async function ActivityDetails({ params }: { params: Promise<{ id: string }> }) 
                   currentMemberRole={ownMembership?.role ?? null}
                   currentMemberStatus={ownMembership?.status ?? null}
                   isFull={isFull}
+                  hasPendingJoinRequest={Boolean(ownRequest)}
                 />
               </div>
             </CardContent>
           </Card>
-          {isHost && activity.status === "published" && (
+
+          {isHost && (pendingRequests ?? []).length > 0 && (
             <Card>
               <CardContent className="p-5">
-                <h2 className="font-extrabold">Invite someone</h2>
-                <p className="mt-1 mb-4 text-sm text-[#6b6880]">
-                  Invite a member to join your activity.
-                </p>
-                <InviteMemberForm activityId={activity.id} userId={user.id} />
+                <ActivityJoinRequests
+                  requests={(pendingRequests ?? []).map((req) => ({
+                    id: req.id,
+                    requester_id: req.requester_id,
+                    requesterName: profilesById.get(req.requester_id)?.display_name ?? "Member",
+                    message: req.message,
+                  }))}
+                />
               </CardContent>
             </Card>
+          )}
+
+          {isHost && activity.status === "published" && (
+            <>
+              <Card>
+                <CardContent className="p-5">
+                  <h2 className="font-extrabold">Invite someone</h2>
+                  <p className="mt-1 mb-4 text-sm text-[#6b6880]">
+                    Invite a member to join your activity.
+                  </p>
+                  <InviteMemberForm activityId={activity.id} userId={user.id} />
+                </CardContent>
+              </Card>
+              <ActivityMergeCard
+                sourceActivityId={activity.id}
+                targets={mergeTargets ?? []}
+              />
+            </>
           )}
         </aside>
       </div>
@@ -205,11 +356,5 @@ function DetailItem({
 }
 
 function ActivityDetailFallback() {
-  return (
-    <Card>
-      <CardContent className="py-12 text-center text-sm text-[#6b6880]">
-        Loading activity...
-      </CardContent>
-    </Card>
-  );
+  return <AppLoader label="Loading activity..." />;
 }

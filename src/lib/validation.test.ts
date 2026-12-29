@@ -2,21 +2,29 @@ import {
   activitySchema,
   authExperienceSchema,
   groupSchema,
+  messageSchema,
+  onboardingSchema,
+  parseInterestsList,
   profileSchema,
+  proposalSchema,
+  ratingSchema,
+  reportSchema,
 } from "@/lib/validation";
 
 describe("activitySchema", () => {
   const validActivity = () => ({
     title: "Weekend trail walk",
     description: "An easy walk with coffee afterward.",
-    category: "Outdoors",
+    category: "Outdoor Activities",
     startsAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
     endsAt: "",
     timezone: "Asia/Kolkata",
     locationName: "Cubbon Park",
     city: "Bengaluru",
+    minParticipants: "",
     maxParticipants: "12",
     visibility: "public" as const,
+    groupId: "",
   });
 
   it("accepts a future activity with a valid capacity", () => {
@@ -38,6 +46,13 @@ describe("activitySchema", () => {
     expect(activitySchema.safeParse({ ...validActivity(), maxParticipants: "10001" }).success).toBe(
       false,
     );
+    expect(
+      activitySchema.safeParse({ ...validActivity(), minParticipants: "15", maxParticipants: "10" })
+        .success,
+    ).toBe(false);
+    expect(
+      activitySchema.safeParse({ ...validActivity(), visibility: "group_only", groupId: "" }).success,
+    ).toBe(false);
   });
 });
 
@@ -63,6 +78,43 @@ describe("profileSchema", () => {
         bio: "",
         city: "",
         countryCode: "IN",
+        gender: "",
+        dateOfBirth: "",
+        profession: "",
+        interests: "",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("deduplicates and trims interests", () => {
+    expect(parseInterestsList("Hiking, Coffee, Hiking,  Board games ,")).toEqual([
+      "Hiking",
+      "Coffee",
+      "Board games",
+    ]);
+  });
+});
+
+describe("onboardingSchema", () => {
+  it("accepts a valid profile and rejects future dates of birth", () => {
+    expect(
+      onboardingSchema.safeParse({
+        displayName: "Sumit",
+        gender: "male",
+        dateOfBirth: "1995-05-10",
+        city: "Bengaluru",
+        profession: "Engineer",
+        interests: "Cricket, Coffee",
+      }).success,
+    ).toBe(true);
+    expect(
+      onboardingSchema.safeParse({
+        displayName: "Sumit",
+        gender: "male",
+        dateOfBirth: "2099-05-10",
+        city: "Bengaluru",
+        profession: "Engineer",
+        interests: "",
       }).success,
     ).toBe(false);
   });
@@ -90,5 +142,29 @@ describe("groupSchema", () => {
     expect(
       groupSchema.safeParse({ name: "Weekend hikers", description: validDescription }).success,
     ).toBe(false);
+  });
+});
+
+describe("Phase 1 schemas", () => {
+  it("validates proposals, messages, and reports", () => {
+    const future = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 16);
+    expect(
+      proposalSchema.safeParse({
+        title: "Sunday brunch",
+        description: "",
+        category: "Food & Cafe",
+        startsAt: future,
+        timezone: "Asia/Kolkata",
+        locationName: "",
+        city: "Pune",
+        minParticipants: "3",
+        maxParticipants: "6",
+      }).success,
+    ).toBe(true);
+    expect(messageSchema.safeParse({ content: "   " }).success).toBe(false);
+    expect(messageSchema.safeParse({ content: "See you at 7!" }).success).toBe(true);
+    expect(reportSchema.safeParse({ reason: "SPAM", details: "Repeated links" }).success).toBe(true);
+    expect(ratingSchema.safeParse({ score: 5, comment: "Great host!" }).success).toBe(true);
+    expect(ratingSchema.safeParse({ score: 6, comment: "" }).success).toBe(false);
   });
 });

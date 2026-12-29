@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { ArrowRight, Plus, Search, Users } from "lucide-react";
+import AppLoader from "@/components/AppLoader";
 import { Card, CardContent } from "@/components/ui/card";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -153,11 +154,5 @@ async function GroupList({ searchParams }: { searchParams: SearchParams }) {
 }
 
 function GroupsFallback() {
-  return (
-    <Card>
-      <CardContent className="py-12 text-center text-sm text-[#6b6880]">
-        Loading groups...
-      </CardContent>
-    </Card>
-  );
+  return <AppLoader label="Loading groups..." />;
 }
